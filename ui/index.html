@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wristless</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section id="intro" class="screen active">
+    <h1>Wristless</h1>
+    <p class="lede">Think of a card. I will find it from your breath and your heartbeat, without touching you.</p>
+    <div id="intro-cards" class="row"></div>
+    <ol class="steps">
+      <li>Pick one of these six cards. Write it on a piece of paper and keep it to yourself.</li>
+      <li>Sit back so the camera sees your face and the top of your chest.</li>
+      <li>The cards will pass three times. As each one appears, think <em>no</em>, even for yours. Stay still and quiet.</li>
+    </ol>
+    <div class="form">
+      <label>Your first name, for the record (optional) <input id="player" maxlength="40" autocomplete="off"></label>
+      <label>Camera <select id="camera"></select></label>
+      <label class="consent"><input type="checkbox" id="consent"> I agree to be read. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop. No video is saved or sent. The reading's numbers are saved on this laptop.</label>
+      <button id="start" disabled>I have written my card down</button>
+      <p id="intro-msg" class="msg"></p>
+    </div>
+  </section>
+
+  <section id="settle" class="screen">
+    <h2>Let me learn your normal first</h2>
+    <p class="lede">Sit back, keep still, breathe as you usually do. About forty seconds.</p>
+    <div class="checks">
+      <span id="c-face">Face</span><span id="c-heart">Heartbeat</span><span id="c-breath">Breathing</span><span id="c-skin">Skin response</span>
+    </div>
+    <canvas id="wave" width="720" height="120"></canvas>
+    <canvas id="chest" width="720" height="90"></canvas>
+    <p id="hint" class="msg"></p>
+  </section>
+
+  <section id="reading" class="screen">
+    <p class="whisper">Think <em>no</em> to every card. Stay still.</p>
+    <div id="stage"><div id="slot" class="slot"></div></div>
+    <div id="progress"></div>
+  </section>
+
+  <section id="answer" class="screen">
+    <p class="lede">Your card is</p>
+    <div id="answer-card" class="row"></div>
+    <h2 id="answer-name"></h2>
+    <div id="truth-ask">
+      <p>Now show me your paper. Which card did you write?</p>
+      <div id="truth-cards" class="row small"></div>
+    </div>
+    <h2 id="verdict"></h2>
+    <details id="debug"><summary>How it read you</summary><pre id="debug-text"></pre></details>
+    <button id="again" class="ghost">Read someone else</button>
+  </section>
+</main>
+<button id="abort" class="ghost hidden">Stop</button>
+<script type="module" src="app.js"></script>
+</body>
+</html>

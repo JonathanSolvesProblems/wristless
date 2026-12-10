@@ -1,0 +1,19 @@
+{
+  "name": "wristless",
+  "version": "0.1.0",
+  "description": "Think of a card. A webcam mentalist that finds it from your breath and heartbeat, read by Presage SmartSpectra on your own laptop.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "camtest": "node --env-file-if-exists=.env tools/camtest.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@smartspectra/node-sdk": "^3.5.0"
+  }
+}
