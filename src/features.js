@@ -5,20 +5,22 @@
 // reading cancels out. Each is signed so that a bigger number means "more like the
 // reaction a person shows to an item they recognise", following the Concealed
 // Information Test literature: breathing goes shallower and slower (shorter respiration
-// line length), the heart slows for a few beats, the skin response rises, blinking is
-// held while the item is up, and a face may flicker.
+// line length), the heart slows, the skin response rises, blinking drops 5 to 10 s
+// after the item (klein Selle et al., 2023), and a face may flicker. Heart, breathing
+// and blinks separate the known item mainly when the person is trying to hide it,
+// which is why the game asks the player to keep their card from Wristless.
 
 export const WINDOWS = {
-  breath: [1000, 10000],
+  breath: [1000, 13000],
   hrPre: [-3000, 0],
-  hrPost: [1000, 9000],
+  hrPost: [1000, 13000],
   edaPre: [-1000, 1000],
   edaPost: [1500, 9000],
-  blink: [0, 3000],
+  blink: [5000, 10000],
   exprPre: [-2000, 0],
   expr: [0, 4000],
-  talk: [0, 8000],
-  look: [0, 3000],
+  talk: [0, 10000],
+  look: [0, 4000],
 };
 
 export function inWindow(arr, t0, a, b) {

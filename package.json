@@ -11,6 +11,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "camtest": "node --env-file-if-exists=.env tools/camtest.js",
+    "results": "node tools/score.js readings summary",
+    "pilot": "node tools/score.js tmp/sessions pilot",
     "test": "node --test"
   },
   "dependencies": {

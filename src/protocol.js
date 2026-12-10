@@ -16,10 +16,13 @@ export const CARDS = [
 ];
 export const BUFFER = { id: 'JK', rank: '', suit: 'joker', name: 'Joker' };
 
+// Lab card tests leave 14 to 18 s between items (klein Selle et al., 2023) and police
+// tests 20 to 30 s (Matsuda et al., 2019): breathing, heart rate and blinking need that
+// long to react and settle. 14 s keeps a reading under five minutes.
 export const TIMING = {
   settleMs: 35000, // the SDK's skin-response proxy needs about 35 s before its first value
-  cardMs: 3000, // how long each card stays up
-  stepMs: 12000, // onset to next onset
+  cardMs: 4000, // how long each card stays up
+  stepMs: 14000, // onset to next onset
   series: 3,
 };
 

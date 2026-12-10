@@ -30,7 +30,7 @@ Then:
 npm start
 ```
 
-Your browser opens at http://127.0.0.1:4747/. Pick a card, write it down, tick the consent box and press the button. A reading takes about four and a half minutes. Each 30 seconds of live measurement uses one Presage credit.
+Your browser opens at http://127.0.0.1:4747/. Pick a card, write it down, tick the consent box and press the button. A reading takes about five minutes. Each 30 seconds of live measurement uses one Presage credit.
 
 Check the camera and see which signals arrive, without the game:
 

@@ -1,0 +1,57 @@
+# Sources
+
+Every quote and number Wristless's post, video and app use, with where it was read. Items marked UNVERIFIED are not used on the page until they are opened and checked.
+
+## The method: the Concealed Information Test
+
+- Lykken, D. T. (1959). The GSR in the detection of guilt. *Journal of Applied Psychology*, 43(6), 385–388. https://doi.org/10.1037/h0046060 (citation checked in Crossref; the original was not opened).
+  - Result as summarised by Ben-Shakhar (2012), *Frontiers in Psychology* 3:342, https://pmc.ncbi.nlm.nih.gov/articles/PMC3462434/ : "The results revealed that 88% of the 'guilty' subjects were detected while none of the 'innocent' subjects were misclassified as 'guilty.'"
+- Ben-Shakhar, G., & Elaad, E. (2003). The validity of psychophysiological detection of information with the Guilty Knowledge Test: A meta-analytic review. *Journal of Applied Psychology*. PDF: https://www.openu.ac.il/personal_sites/gershon-ben-shakhar/B&EJAP03.pdf
+  - Lykken scoring: "assigns a score of 2 to each GKT question, if the largest response was elicited by the relevant item; a score of 1, if the second largest ... and a score of 0 otherwise."
+  - Skin conductance: "overall average effect size was 1.55" across 169 conditions from 80 studies.
+- Meijer, E. H., klein Selle, N., Elber, L., & Ben-Shakhar, G. (2014). Memory detection with the Concealed Information Test: A meta analysis of skin conductance, respiration, heart rate, and P300 data. *Psychophysiology*, 51(9), 879–904. https://pubmed.ncbi.nlm.nih.gov/24916920/
+  - "mean effect size (d*) of 1.55 for SCR, 1.11 for RLL, 0.89 for HR, and 1.89 for P300."
+- Gamer, M., et al. (2008). *Physiology & Behavior*, 95, 333–340. https://pubmed.ncbi.nlm.nih.gov/18638496/
+  - "A weighted combination of these measures ... yielded slightly larger validity coefficients than the best single measure."
+
+## The lab version of this game: one card in six
+
+- klein Selle, N., Suchotzki, K., Pertzov, Y., & Gamer, M. (2023). *Psychophysiology*, 60(3), e14186. PDF: https://opus.bibliothek.uni-wuerzburg.de/files/31262/Selle_Psychophysiology.pdf
+  - Each trial shows "1 buffer, 1 critical, 4 control, and 1 catch cards", 5 s each; "Fourteen to eighteen seconds passed between the display of each two items."
+  - Blinks: the effect was "only observed for the 5–10 s post-stimulus period, not for the 0–5 s stimulation period"; "only when motivated to conceal, participants blinked significantly less after seeing the critical items" (d = 0.39).
+  - Heart rate slowing when concealing: d = 0.95.
+- Matsuda, I., Ogawa, T., & Tsuneoka, M. (2019). *Frontiers in Psychiatry*, 10:24. https://pmc.ncbi.nlm.nih.gov/articles/PMC6370687/
+  - Japanese police practice: "One CIT question usually consists of four to six items", "the inter-stimulus interval of about 20–30 s", the order "is usually repeated 3–5 times", and examinations open with a card demonstration.
+  - The searching version, where the examiner does not know the answer (Wristless's situation): with an effect-size threshold of d > 0.6, "the hit rate is 63.9%", with 54.6% inconclusive.
+
+## Heart, breathing, blinks
+
+- Verschuere, B., et al. (2004). *Psychophysiology*, 41, 461–466. https://pubmed.ncbi.nlm.nih.gov/15102132/ : "participants showed heart rate deceleration and enhanced electrodermal responding to pictures of the crime they had committed."
+- klein Selle, N., et al. (2016). *Psychophysiology*, 53, 579–590. https://pubmed.ncbi.nlm.nih.gov/26615984/ : "the typically observed heart rate deceleration and respiratory suppression were found in suspects, but not in witnesses."
+- klein Selle, N., et al. (2017). *Psychophysiology*, 54, 628–639. https://pubmed.ncbi.nlm.nih.gov/28338233/ : "the respiration line length (RLL) shortened and the heart rate (HR) decelerated solely in the conceal condition."
+- Verschuere, B., et al. (2009). *Applied Psychophysiology and Biofeedback*, 34, 237–244. https://pubmed.ncbi.nlm.nih.gov/19533337/ : "initial heart rate deceleration is observed when participants remained silent." (Why the player stays silent.)
+- Vandenbosch, K., et al. (2009). *International Journal of Psychophysiology*, 71, 118–123. https://pubmed.ncbi.nlm.nih.gov/18708102/ : finger pulse line length from a plethysmograph; "FPLL validity was significantly higher than that of finger pulse amplitude and heart rate."
+- Peth, J., Kim, J. S. C., & Gamer, M. (2013). *International Journal of Psychophysiology*, 88, 96–103. https://pubmed.ncbi.nlm.nih.gov/23511446/ : "... accompanied by a reduced blink rate."
+- Fukuda, K. (2001). *International Journal of Psychophysiology*, 40, 239–245. https://pubmed.ncbi.nlm.nih.gov/11228351/ : "the blink rate pattern discriminated between relevant and irrelevant stimuli" (video-based blink measurement).
+
+## Prior art: the card test, and camera versions
+
+- Barland, G. H. (1978). *Polygraph*, 7(3). https://polygraph.org/docs/polygraph_1978_073.pdf : "the number test, also known as the stimulation test, stim test, or card test ... In other variations the examiner genuinely does not know what number the subject picked."
+- No webcam pulse (rPPG) Concealed Information Test was found in PubMed, Europe PMC, arXiv or the web (searched 9 December 2026). Nearest: thermal cameras (Park et al., 2013, *Frontiers in Human Neuroscience*, https://pmc.ncbi.nlm.nih.gov/articles/PMC3590493/ ; Jain, Tan & Li, ICASSP 2012, https://www.lilabs.com/info/pdf/conf/icassp2012.pdf , "equal error rate (EER) of 16.5% in concealed knowledge recognition for 16 subjects") and EEG P300 card demos.
+
+## Muscle reading: the wrist
+
+- George M. Beard, "Physiology of Mind-Reading", *Popular Science Monthly*, vol. 10, February 1877 (Wikisource): the operator "firmly applies the back of the hand of the subject ... against his own forehead" and "can detect ... the slightest movement, impulse, tremor, tension, or relaxation." Beard saw J. Randall Brown in New Haven and Danielsonville, Connecticut.
+- J. Randall Brown (1851–1926), Wikipedia, citing Nadis (2005) and Ricky Jay (1986): found hidden objects before a saloon audience on 5 August 1873; his act was to "take hold of one audience member by the wrist." City of the first show UNVERIFIED.
+- Washington Irving Bishop (1855–1889), Wikipedia: began as Brown's assistant; Oliver Lodge reported an 1883 Liverpool show where Bishop found a pin an audience member had hidden.
+- Stuart Nolan, "The materiality of thought, or how to read minds for fun and profit", Library of Congress blog, 19 May 2023. https://blogs.loc.gov/kluge/2023/05/the-materiality-of-thought-or-how-to-read-minds-for-fun-and-profit/
+- The pulse as the tell has an old precedent: Plutarch, *Demetrius* 38 (Loeb, 1920, LacusCurtius): "when any one else came in, Antiochus showed no change; but whenever Stratonicé came ... irregular palpitations of the heart."
+
+## The SDK
+
+- SmartSpectra Node.js metrics and data types: https://smartspectra.presagetech.com/docs/nodejs/metrics.md , https://smartspectra.presagetech.com/docs/data-types.md (pulse rate as a 12-second average; arterial pressure trace "uncalibrated, unitless"; breathing upper and lower traces; EDA proxy needs "over 35 seconds"; 478 face landmarks; eight expressions).
+- Telemetry and privacy: https://smartspectra.presagetech.com/docs/telemetry-and-privacy.md ; on-device computation: https://smartspectra.presagetech.com/llms.txt ("All metric computation runs on-device inside the SDK; the backend is only contacted to authenticate the API key and validate the subscription.")
+
+## Measured by Wristless
+
+- (to come) `results/summary.json`: readings, hits, top-two, per-signal ablation.
