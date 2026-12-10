@@ -1,0 +1,26 @@
+# SmartSpectra on this laptop: what the live checks showed
+
+## 10 December 2026, first check (`npm run camtest -- 0 55`)
+
+Windows 11, ACER HD User Facing webcam (built in), `@smartspectra/node-sdk` 3.5.0, main-process capture, the ten reading metrics requested together: PULSE_RATE, ARTERIAL_PRESSURE_TRACE, CHEST_BREATHING, ABDOMEN_BREATHING, BREATHING_RATE, EDA_TRACE, BLINKING, TALKING, EXPRESSIONS, FACE_LANDMARKS. 55 s, 30 fps throughout.
+
+| Channel | First sample (s after start) | Samples | Spacing | Note |
+|---|---|---|---|---|
+| blink, talk | 4.6 | 1,553 | 32 ms | every frame |
+| face mesh (head pose), expressions | 6.2 | 1,317 | 32 ms | three short gaps where the face was lost |
+| chest trace | 6.2 | 1,495 | 32 ms | to the end |
+| belly trace | 6.2 | 665 | 32 ms | gaps 16.6 to 30.0 s, stopped at 42.4 s |
+| breathing rate | 16.6 | 15 | ~1.8 s | confidence 0 until about 37 s |
+| pulse waveform (arterial pressure trace) | 26.1 | 594 | 32 ms | arrived at 39.5 s as one block back-filled to 26.1 s, then live; stopped at 45.8 s |
+| skin-response proxy (EDA trace) | 26.1 | 624 | 32 ms | same block pattern; stopped at 46.8 s |
+| pulse rate | 36.6 | 12 | ~0.8 s | 60 to 78 bpm, confidence 67 to 98, stable |
+
+What this means for Wristless:
+
+- Asking for the cardio metrics one by one works on 3.5.0: the pulse waveform arrived at 30 samples a second. (Round 1 found the cardio bundle gave nothing, SDK issue #18; individual metric types avoid it.)
+- Beats found in the waveform by `beats()` give 70.9 bpm over the 20 s it ran, against the SDK's own pulse rate of 65 to 78 bpm over the same stretch.
+- The pulse waveform, skin proxy and belly trace all stopped within a second of the SDK starting to flicker validation code 7 ("Place more of the chest in view") at 47 s, and did not return before the run ended 8 s later. The reader therefore waits for 8 s of clean signal before the first card, holds the next card whenever the waveform or chest trace stops arriving, and voids and repeats a card whose window was cut ("signal lost").
+- Validation code 5 ("too dark") also appeared: lighting matters.
+- The expression model read my resting face as about 94% "angry". Only changes from the player's own baseline are used.
+- The skin-response proxy moves within about ±0.01 (unitless). Whether it carries anything is for the pilot.
+- Cost: about 2 credits.

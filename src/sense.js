@@ -93,14 +93,35 @@ export function flatten(m) {
   return out;
 }
 
+// Nearest-neighbour downscale of one SDK output frame to `w` pixels wide, as RGB bytes.
+// Used only for the framing preview on the settle screen; never stored.
+// pixelFormat: 0 RGB, 1 BGR, 2 RGBA, 3 BGRA (others are skipped).
+export function downscaleRGB(buf, width, height, stride, pixelFormat, w = 192) {
+  const bpp = pixelFormat <= 1 ? 3 : pixelFormat <= 3 ? 4 : 0;
+  if (!bpp) return null;
+  const bgr = pixelFormat === 1 || pixelFormat === 3;
+  const h = Math.round((height / width) * w);
+  const out = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++) {
+    const sy = Math.floor((y * height) / h);
+    for (let x = 0; x < w; x++) {
+      const si = sy * stride + Math.floor((x * width) / w) * bpp;
+      const di = (y * w + x) * 3;
+      out[di] = buf[si + (bgr ? 2 : 0)]; out[di + 1] = buf[si + 1]; out[di + 2] = buf[si + (bgr ? 0 : 2)];
+    }
+  }
+  return { w, h, rgb: out };
+}
+
 /**
- * Start a live session on one camera. Returns a handle with stop().
+ * Start a live session on one camera. Returns a handle with stop() and preview(on).
  * Callbacks: onSamples(samples[]), onValidation({t, code, hint}), onStatus(status),
- * onError({code, message, retryable}), onFps(fps), onPacket(rawDecoded) for debugging.
+ * onError({code, message, retryable}), onFps(fps), onPacket(rawDecoded) for debugging,
+ * onFrame({w, h, rgb}) about 6 times a second while the preview is on.
  * Samples newer than the last one seen on the same channel are passed on, so a trace
  * re-sent as a rolling window is not counted twice.
  */
-export function startSensing({ apiKey, cameraId, metrics = READING_METRICS, onSamples, onValidation, onStatus, onError, onFps, onPacket, logLevel }) {
+export function startSensing({ apiKey, cameraId, metrics = READING_METRICS, onSamples, onValidation, onStatus, onError, onFps, onPacket, onFrame, logLevel }) {
   const sdk = new SmartSpectraSDK({
     apiKey,
     requestedMetrics: metrics,
@@ -125,11 +146,21 @@ export function startSensing({ apiKey, cameraId, metrics = READING_METRICS, onSa
     for (const s of fresh) lastT.set(s.ch, Math.max(lastT.get(s.ch) ?? -Infinity, s.t));
     if (fresh.length) onSamples?.(fresh);
   });
+  let previewOn = !!onFrame, lastFrame = 0;
+  sdk.on('videoOutput', (buf, width, height, stride, pixelFormat) => {
+    if (!previewOn || !onFrame) return;
+    const now = Date.now();
+    if (now - lastFrame < 160) return;
+    lastFrame = now;
+    const f = downscaleRGB(buf, width, height, stride, pixelFormat);
+    if (f) onFrame(f);
+  });
   const fpsTimer = setInterval(() => { onFps?.(frames); frames = 0; }, 1000);
   sdk.useCamera(cameraId ? CameraSelection.byId(cameraId) : CameraSelection.default, { width: 1280, height: 720 });
   sdk.start();
   let stopped = false;
   return {
+    preview(on) { previewOn = !!on; },
     async stop() {
       if (stopped) return;
       stopped = true;

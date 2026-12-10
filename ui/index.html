@@ -32,6 +32,7 @@
     <div class="checks">
       <span id="c-face">Face</span><span id="c-heart">Heartbeat</span><span id="c-breath">Breathing</span><span id="c-skin">Skin response</span>
     </div>
+    <div class="framing"><canvas id="preview" width="384" height="216"></canvas><p>Your head in the upper half, the top of your chest showing below it.</p></div>
     <canvas id="wave" width="720" height="120"></canvas>
     <canvas id="chest" width="720" height="90"></canvas>
     <p id="hint" class="msg"></p>
@@ -41,6 +42,11 @@
     <p class="whisper">Give nothing away. Stay still.</p>
     <div id="stage"><div id="slot" class="slot"></div></div>
     <div id="progress"></div>
+    <div id="hold" class="hidden">
+      <p>I lost your heartbeat for a moment. <span id="hold-hint"></span></p>
+      <canvas id="hold-preview" width="384" height="216"></canvas>
+      <p class="whisper">The next card waits until I can see you again.</p>
+    </div>
   </section>
 
   <section id="answer" class="screen">

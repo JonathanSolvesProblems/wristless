@@ -56,12 +56,15 @@ function startReading({ cameraIndex = 0, player = '' }) {
   session = s;
   let lastLive = 0, fps = 0;
   const counts = {};
+  s.arrival = {}; // when each channel last delivered a sample (wall clock)
+  s.lastFaceTrouble = 0; s.lastHint = '';
   s.handle = startSensing({
     apiKey: KEY,
     cameraId: cam.id,
+    onFrame: (f) => send({ type: 'frame', w: f.w, h: f.h, rgb: f.rgb.toString('base64') }),
     onSamples: (arr) => {
-      for (const x of arr) { s.samples.push(x); counts[x.ch] = (counts[x.ch] ?? 0) + 1; }
       const now = Date.now();
+      for (const x of arr) { s.samples.push(x); counts[x.ch] = (counts[x.ch] ?? 0) + 1; s.arrival[x.ch] = now; }
       if (now - lastLive > 500) {
         lastLive = now;
         const last = (ch) => { for (let i = s.samples.length - 1; i >= 0; i--) if (s.samples[i].ch === ch) return s.samples[i]; return null; };
@@ -71,39 +74,106 @@ function startReading({ cameraIndex = 0, player = '' }) {
         send({ type: 'live', fps, pulse: p && { v: p.v, conf: p.conf, stable: p.stable }, breath: b && { v: b.v, conf: b.conf }, eda: !!e, counts, ap: tail('ap', 6000), chest: tail('chest', 12000), t: now - s.startedAt });
       }
     },
-    onValidation: (v) => { s.validation.push(v); send({ type: 'validation', code: v.code, hint: v.hint }); },
+    onValidation: (v) => {
+      s.validation.push(v);
+      if (v.code !== 0) { s.lastHint = v.hint ?? ''; if (FACE_TROUBLE.has(v.code)) s.lastFaceTrouble = Date.now(); }
+      send({ type: 'validation', code: v.code, hint: v.hint });
+    },
     onStatus: (st) => s.status.push({ t: Date.now(), st }),
     onError: (e) => { s.errors.push({ t: Date.now(), ...e }); send({ type: 'sdkError', ...e }); },
     onFps: (f) => { fps = f; },
   });
 
-  // settle: wait at least settleMs, then until pulse and breathing have arrived (max +25 s)
+  // Settle: at least settleMs, then until the signals have flowed cleanly for SETTLE_CLEAN_MS.
   const settleUntil = Date.now() + TIMING.settleMs;
-  const ready = () => s.samples.some((x) => x.ch === 'ap') && s.samples.some((x) => x.ch === 'chest');
+  let cleanSince = null;
   const waitReady = () => {
     if (session !== s) return;
-    if (Date.now() >= settleUntil && (ready() || Date.now() >= settleUntil + 25000)) runSchedule(s);
-    else s.timers.push(setTimeout(waitReady, 500));
+    const now = Date.now();
+    if (healthy(s, now)) cleanSince ??= now; else cleanSince = null;
+    if (now >= settleUntil && cleanSince && now - cleanSince >= SETTLE_CLEAN_MS) {
+      s.settledAt = now;
+      s.handle?.preview(false);
+      runSchedule(s);
+    } else s.timers.push(setTimeout(waitReady, 500));
   };
   s.timers.push(setTimeout(waitReady, 500));
   send({ type: 'settle', settleMs: TIMING.settleMs });
   return s;
 }
 
+// The reading depends on the pulse waveform and the chest trace. The SDK stops both
+// when it loses the chest or the face (validation 7, 1, 17), and they take a while to
+// come back, so a card shown then would be wasted.
+const FACE_TROUBLE = new Set([1, 2, 7, 17]);
+const SETTLE_CLEAN_MS = 8000;
+function healthy(s, now = Date.now()) {
+  return now - (s.arrival.ap ?? 0) < 3000
+    && now - (s.arrival.chest ?? 0) < 3000
+    && now - s.lastFaceTrouble > 1500;
+}
+
+// The run: cards in schedule order, one every stepMs. Before each card the reader checks
+// the signals. If they are down it holds (and shows the framing preview) until they have
+// been back for 3 s. A card whose window was interrupted by a drop is marked and shown
+// once more at the end of its pass.
 function runSchedule(s) {
   s.phase = 'reading';
-  const t0 = Date.now() + 1500;
-  s.schedule.forEach((p, k) => {
-    const at = t0 + k * TIMING.stepMs;
-    s.timers.push(setTimeout(() => {
-      s.presentations[p.i] = { ...p, sentAt: Date.now() };
-      send({ type: 'card', i: p.i, card: p.card, series: p.series, of: s.schedule.length });
-    }, at - Date.now()));
-    s.timers.push(setTimeout(() => send({ type: 'blank', i: p.i }), at + TIMING.cardMs - Date.now()));
-  });
-  const end = t0 + s.schedule.length * TIMING.stepMs + 1000;
-  s.timers.push(setTimeout(() => finish(s), end - Date.now()));
-  send({ type: 'reading', of: s.schedule.length });
+  s.queue = s.schedule.map((p) => ({ ...p }));
+  s.k = 0;
+  s.holds = [];
+  send({ type: 'reading', of: s.queue.length });
+  const watch = setInterval(() => {
+    if (session !== s) return clearInterval(watch);
+    const cur = s.presentations[s.k - 1];
+    if (cur && !cur.interrupted && Date.now() - cur.sentAt < TIMING.stepMs - 1000 && !healthy(s)) markInterrupted(s, cur);
+  }, 500);
+  s.timers.push(watch);
+  s.timers.push(setTimeout(() => step(s), 1500));
+}
+
+function markInterrupted(s, p) {
+  p.interrupted = true;
+  if (p.buffer || p.retry) return;
+  // show this card once more at the end of its pass
+  let at = s.queue.length;
+  for (let j = s.queue.length - 1; j >= s.k; j--) if (s.queue[j].series === p.series) { at = j + 1; break; }
+  if (at <= s.k) at = s.k;
+  s.queue.splice(at, 0, { card: p.card, series: p.series, buffer: false, retry: true });
+  send({ type: 'progress', of: s.queue.length });
+}
+
+function step(s) {
+  if (session !== s) return;
+  if (s.k >= s.queue.length) { finish(s); return; }
+  if (!healthy(s)) { hold(s); return; }
+  const p = s.queue[s.k];
+  const i = s.k;
+  s.presentations[i] = { ...p, i, sentAt: Date.now() };
+  send({ type: 'card', i, card: p.card, series: p.series, of: s.queue.length });
+  s.timers.push(setTimeout(() => send({ type: 'blank', i }), TIMING.cardMs));
+  s.k++;
+  s.timers.push(setTimeout(() => step(s), TIMING.stepMs));
+}
+
+function hold(s) {
+  const started = Date.now();
+  let backSince = null;
+  s.handle?.preview(true);
+  send({ type: 'hold', hint: s.lastHint || 'Sit back so I can see your face and the top of your chest.' });
+  const check = () => {
+    if (session !== s) return;
+    const now = Date.now();
+    if (healthy(s, now)) backSince ??= now; else backSince = null;
+    if (backSince && now - backSince >= 3000) {
+      s.holds.push({ at: started, ms: now - started });
+      s.handle?.preview(false);
+      send({ type: 'resume' });
+      s.timers.push(setTimeout(() => step(s), 1500));
+    } else if (now - started > 90000) stopSession('I lost your signals for more than a minute and a half.');
+    else s.timers.push(setTimeout(check, 500));
+  };
+  s.timers.push(setTimeout(check, 500));
 }
 
 async function finish(s) {

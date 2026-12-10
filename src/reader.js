@@ -27,7 +27,12 @@ export function featureRows({ samples, presentations }) {
   const ctx = readingContext(by);
   const rows = presentations
     .filter((p) => !p.buffer && Number.isFinite(p.shownAt))
-    .map((p) => ({ i: p.i, series: p.series, card: p.card, shownAt: p.shownAt, ...presentationFeatures(by, p.shownAt, ctx) }));
+    .map((p) => {
+      const f = presentationFeatures(by, p.shownAt, ctx);
+      // the live reader saw the pulse waveform or chest trace drop during this card's window
+      if (p.interrupted) { f.valid = false; f.why = [...f.why, 'signal lost']; }
+      return { i: p.i, series: p.series, card: p.card, shownAt: p.shownAt, retry: !!p.retry, ...f };
+    });
   return { rows, ctx, by };
 }
 

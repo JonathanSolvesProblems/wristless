@@ -47,9 +47,39 @@ function drawTrace(canvas, pts, color) {
   ctx.stroke();
 }
 
+// Draw a preview frame (RGB, base64) with a head-and-shoulders guide: the SDK needs the
+// face and the top of the chest in view for pulse and breathing.
+function drawFrame(canvas, ev) {
+  const ctx = canvas.getContext('2d');
+  const bytes = Uint8Array.from(atob(ev.rgb), (c) => c.charCodeAt(0));
+  const img = new ImageData(ev.w, ev.h);
+  for (let p = 0, q = 0; p < bytes.length; p += 3, q += 4) { img.data[q] = bytes[p]; img.data[q + 1] = bytes[p + 1]; img.data[q + 2] = bytes[p + 2]; img.data[q + 3] = 255; }
+  const off = new OffscreenCanvas(ev.w, ev.h);
+  off.getContext('2d').putImageData(img, 0, 0);
+  // mirror, like a looking glass
+  ctx.save(); ctx.translate(canvas.width, 0); ctx.scale(-1, 1);
+  ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  const W = canvas.width, H = canvas.height;
+  ctx.strokeStyle = 'rgba(216,180,90,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+  ctx.beginPath(); ctx.ellipse(W / 2, H * 0.36, W * 0.11, H * 0.24, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(W * 0.22, H); ctx.quadraticCurveTo(W * 0.27, H * 0.66, W * 0.42, H * 0.64); ctx.lineTo(W * 0.58, H * 0.64); ctx.quadraticCurveTo(W * 0.73, H * 0.66, W * 0.78, H); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
 function onEvent(ev) {
   switch (ev.type) {
     case 'settle': show('settle'); break;
+    case 'frame': drawFrame($('reading').classList.contains('active') ? $('hold-preview') : $('preview'), ev); break;
+    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('hold-hint').textContent = ev.hint || ''; break;
+    case 'resume': $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); break;
+    case 'progress': {
+      const done = $('progress').querySelectorAll('.done').length;
+      total = ev.of;
+      $('progress').innerHTML = '<span></span>'.repeat(total);
+      [...$('progress').children].slice(0, done).forEach((x) => x.classList.add('done'));
+      break;
+    }
     case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); $('c-face').classList.toggle('ok', ev.code === 0); break;
     case 'live':
       $('c-heart').classList.toggle('ok', (ev.ap?.length ?? 0) > 10);
@@ -62,6 +92,7 @@ function onEvent(ev) {
       total = ev.of;
       $('progress').innerHTML = '<span></span>'.repeat(total);
       $('slot').replaceChildren();
+      $('hold').classList.add('hidden'); $('stage').classList.remove('hidden');
       show('reading');
       break;
     case 'card': {

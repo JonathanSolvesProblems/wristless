@@ -59,6 +59,9 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid #
 #progress span { width: 8px; height: 8px; border-radius: 50%; background: rgba(243,234,216,0.15); }
 #progress span.done { background: var(--gold); }
 
+.framing { display: grid; justify-items: center; gap: 4px; color: var(--muted); font-size: 15px; }
+.framing canvas, #hold-preview { border-radius: 8px; background: #000; }
+#hold { color: var(--ink); }
 .checks { display: flex; gap: 12px; justify-content: center; margin: 12px 0; }
 .checks span { padding: 4px 12px; border-radius: 99px; border: 1px solid #2c4a3f; color: var(--muted); font-size: 15px; }
 .checks span.ok { border-color: var(--gold); color: var(--gold); }
