@@ -12,12 +12,13 @@
  * - Every card carries the same ink (two indices, one frame line, one central emblem of one
  *   size), because the reader compares reactions between cards and a busier card draws more
  *   by itself.
- * - The pictures are real 19th-century engravings, printed in one ink on paper plates,
- *   and the live trace is written onto them, because the evidence should look like what a
- *   physiologist pinned up, not a fitness app.
+ * - The pictures are real 19th-century engravings, printed in one colour with no box, and
+ *   the live trace is written onto them, because the evidence should look like what a
+ *   physiologist kept, not a fitness app.
  * - Brass is the only accent and marks only what the instrument found.
- * - Dark is the instrument's japanned case with the plates pinned on it; light is the page
- *   of the book itself, so the plates are printed straight onto it, with no box around them.
+ * - Dark is the smoked record: the engravings as light lines on the japanned case and the
+ *   sheet as soot with the trace scratched white, as a kymograph record was. Light is the
+ *   page of the book, the plates printed straight onto it.
  *
  * Laws: .design/brand/CHARTER.md
  */
@@ -56,6 +57,17 @@
   --suit-red: #b03a22;
   --lift: 0 1px 0 rgba(0, 0, 0, 0.5), 0 22px 44px -18px rgba(0, 0, 0, 0.75);
   --lift-small: 0 1px 0 rgba(0, 0, 0, 0.45), 0 8px 14px -9px rgba(0, 0, 0, 0.7);
+  /* the record: a kymograph's paper was smoked, and the pen scratched its line through the
+     soot to white. The dark theme's records and plates are that: light lines, no paper. */
+  --rec: #120e0c;
+  --rec-ink: #f1e9d6;
+  --rec-soft: #a3937e;
+  --rec-faint: rgba(241, 233, 214, 0.16);
+  --rec-brass: #d6a65f;
+  --rec-red: #e0694c;      /* suit red, lifted to read on soot (law 9) */
+  --rec-tell: rgba(214, 166, 95, 0.14);
+  --rec-shade: #000;
+  --trace: #f6efdf;
 
   --step--1: 0.84rem;  /* 13.5 */
   --step-0: 1.125rem;  /* 18, body */
@@ -79,6 +91,15 @@
     --panel-ring: rgba(29, 26, 22, 0.5);
     --lift: 0 1px 0 rgba(60, 40, 20, 0.16), 0 14px 26px -18px rgba(60, 40, 20, 0.45);
     --lift-small: 0 1px 0 rgba(60, 40, 20, 0.14), 0 6px 10px -8px rgba(60, 40, 20, 0.4);
+    --rec: #f0ead7;
+    --rec-ink: #1d1a16;
+    --rec-soft: #5e544a;
+    --rec-faint: rgba(29, 26, 22, 0.16);
+    --rec-brass: #7a5a2c;
+    --rec-red: #b03a22;
+    --rec-tell: rgba(122, 90, 44, 0.12);
+    --rec-shade: #1d1a16;
+    --trace: #1d1a16;
     color-scheme: light;
   }
 }
@@ -115,18 +136,16 @@ a:hover { text-decoration-color: currentColor; }
 .msg { color: var(--muted); min-height: 1.5em; margin: 0; }
 .whisper { color: var(--muted); font-size: var(--step--1); margin: 0; text-align: center; }
 
-/* a plate: paper, an inner line, a ring where it meets the ground */
-.print, .plate, .evidence, .mount {
-  margin: 0; background: var(--paper); color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--paper-edge), 0 0 0 1px var(--panel-ring), var(--lift);
-}
+/* plates print straight onto the ground: ink on the book's page, light lines on the lacquer */
+.print, .plate, .mount { margin: 0; }
+.print img, .print picture { display: block; width: 100%; height: auto; }
+figcaption { color: var(--muted); font-size: var(--step--1); line-height: 1.45; }
+figcaption b { color: var(--text); font-weight: 800; }
+/* the record itself is an object: a strip of smoked paper on the lacquer */
+.evidence { margin: 0; background: var(--rec); color: var(--rec-ink); box-shadow: 0 0 0 1px var(--panel-ring), var(--lift); }
 @media (prefers-color-scheme: light) {
-  .print, .plate, .evidence, .mount { background: none; box-shadow: none; }
+  .evidence { background: none; box-shadow: none; }
 }
-.print { padding: 14px 16px; }
-.print img { display: block; width: 100%; height: auto; }
-figcaption { color: var(--ink-soft); font-size: var(--step--1); line-height: 1.45; }
-figcaption b { color: var(--ink); font-weight: 800; }
 
 /* ---------- cards: every card carries the same ink ---------- */
 .card {
@@ -174,7 +193,8 @@ figcaption b { color: var(--ink); font-weight: 800; }
   grid-area: print; width: calc(100% + 120px); margin-right: -120px; margin-top: 8px;
   position: relative; z-index: 1;
 }
-.hero-print figcaption { margin: 10px 120px 2px 38%; max-width: 40ch; font-size: var(--step-0); line-height: 1.45; }
+/* the caption starts under the engraving's own "Fig. 109." and clears the fan */
+.hero-print figcaption { margin: 10px 120px 2px 33%; max-width: 40ch; font-size: var(--step-0); line-height: 1.45; }
 
 .patter { grid-area: patter; display: grid; gap: 14px; align-content: start; margin-top: 60px; }
 .patter h2 { font-size: var(--step-2); margin-bottom: 4px; }
@@ -182,28 +202,33 @@ figcaption b { color: var(--ink); font-weight: 800; }
 .form { grid-area: form; display: grid; gap: 18px; align-content: start; margin-top: 66px; max-width: 460px; }
 .field { display: grid; gap: 6px; color: var(--muted); font-size: var(--step--1); margin: 0; }
 .camera-one { font-size: var(--step-0); color: var(--text); }
-/* fields are slips of the drum's paper: you write on the record */
+/* fields are lines in a register: you write on the rule, as a sitter signed the record */
 input, select {
-  font: inherit; font-size: var(--step-0); color: var(--ink);
-  background: var(--paper); border: 0; border-radius: 0;
-  box-shadow: inset 0 0 0 1px var(--paper-edge), 0 0 0 1px var(--panel-ring);
-  padding: 9px 12px; min-height: 46px;
+  font: inherit; font-size: var(--step-0); color: var(--text);
+  background: transparent; border: 0; border-radius: 0;
+  box-shadow: inset 0 -1px 0 var(--muted);
+  padding: 8px 2px 6px; min-height: 44px;
   width: 100%; min-width: 0; /* Besley's average glyph is wide, so size=20 alone overflows a phone */
 }
-select { appearance: none; padding-right: 36px; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%231d1a16' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-size: 10px 6px; background-position: right 14px center; }
-select option { background: var(--paper); color: var(--ink); }
+input:hover, select:hover { box-shadow: inset 0 -1px 0 var(--text); }
+select { appearance: none; padding-right: 28px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23efe6d3' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-size: 10px 6px; background-position: right 6px center; }
+select option { background: var(--ground); color: var(--text); }
 input:focus-visible, select:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .consent { display: grid; grid-template-columns: 24px 1fr; gap: 12px; font-size: var(--step--1); line-height: 1.5; cursor: pointer; }
-/* the consent box is a square of the same paper, ticked in ink with one stroke of a pen */
+/* the consent box: a ruled square, ticked with one stroke of a pen */
 .consent input {
   appearance: none; width: 22px; height: 22px; min-height: 0; padding: 0; margin: 1px 0 0; cursor: pointer;
-  background: var(--paper) no-repeat center / 18px 18px;
-  box-shadow: inset 0 0 0 1px var(--paper-edge), 0 0 0 1px var(--panel-ring);
+  background: transparent no-repeat center / 18px 18px;
+  box-shadow: inset 0 0 0 1px var(--muted);
 }
 .consent input:checked {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3.5 10.5c1.6 1 2.9 2.4 3.9 4.6C9.6 9.6 12.6 5.6 17 3' fill='none' stroke='%231d1a16' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3.5 10.5c1.6 1 2.9 2.4 3.9 4.6C9.6 9.6 12.6 5.6 17 3' fill='none' stroke='%23efe6d3' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: light) {
+  select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%231d1a16' d='M0 0h10L5 6z'/%3E%3C/svg%3E"); }
+  .consent input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3.5 10.5c1.6 1 2.9 2.4 3.9 4.6C9.6 9.6 12.6 5.6 17 3' fill='none' stroke='%231d1a16' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 }
 button { font: inherit; cursor: pointer; }
 
@@ -233,26 +258,29 @@ button { font: inherit; cursor: pointer; }
 
 /* ---------- settle: Ludwig's drum learning your normal ---------- */
 .settle {
-  display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   grid-template-areas: "plate head" "plate glass"; grid-template-rows: auto 1fr;
   gap: 20px 52px; align-items: start;
 }
 .screen-head { grid-area: head; display: grid; gap: 10px; padding-top: 8px; }
 .screen-head h2 { font-size: var(--step-3); }
 .screen-head .lede { color: var(--muted); font-size: var(--step-1); }
-.kymo { grid-area: plate; padding: 12px 12px 10px; justify-self: start; width: min(100%, calc((100vh - 150px) * 1.05)); }
+.kymo { grid-area: plate; justify-self: start; width: min(100%, calc((100vh - 150px) * 1.05)); }
 .kymo-frame { position: relative; }
 .kymo-frame img { display: block; width: 100%; height: auto; }
-#drum { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: multiply; }
-.kymo figcaption { margin-top: 8px; }
-.glass { grid-area: glass; display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 10px 20px; align-items: center; }
-.glass .oval { grid-row: span 4; }
+#drum { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (prefers-color-scheme: light) { #drum { mix-blend-mode: multiply; } }
+.kymo figcaption { margin-top: 10px; max-width: 60ch; }
+/* the text runs down beside the oval and Stop follows it; spare height falls below, not between */
+.glass { grid-area: glass; display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; gap: 10px 22px; align-items: start; }
+.glass .oval { grid-row: 1 / -1; align-self: start; }
+.glass .stop { padding-top: 2px; }
 .glass-note { margin: 0; color: var(--muted); font-size: var(--step--1); }
 .pens { margin: 0; font-size: var(--step-0); line-height: 1.45; min-height: 2.9em; }
 #hint { font-size: var(--step--1); }
 /* an oval mount with a doubled line, as the cards' maker framed a portrait */
 .oval {
-  width: 168px; aspect-ratio: 4 / 5; border-radius: 50%; overflow: hidden;
+  width: 240px; aspect-ratio: 4 / 5; border-radius: 50%; overflow: hidden;
   background: var(--paper);
   box-shadow: 0 0 0 1px var(--muted), 0 0 0 5px var(--ground), 0 0 0 6px var(--muted);
   position: relative;
@@ -261,23 +289,22 @@ button { font: inherit; cursor: pointer; }
 .oval canvas { position: absolute; top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 16 / 9; transform: translateX(-50%); display: block; }
 
 /* ---------- reading: nothing changes but the card ---------- */
-#reading { --cw: min(calc((100vh - 230px) / 1.8), calc((100vw - 120px) / 1.6), 300px); }
+/* the card alone on the ground, as large as the window allows: nothing else to look at */
+#reading { --cw: min(calc((100vh - 190px) / 1.4), calc((100vw - 120px) / 1.2), 360px); }
 #reading.active { display: grid; justify-items: center; }
-/* the card shown on a mount, inside a black oval, as the 1880 deck was pictured */
-.mount { display: grid; justify-items: center; gap: 14px; padding: 18px clamp(24px, 5vw, 64px) 6px; min-width: min(100%, 480px); }
-.mount .whisper { color: var(--ink-soft); }
-.vignette { width: calc(var(--cw) * 1.55); height: calc(var(--cw) * 1.8); border-radius: 50%; background: var(--ink); display: grid; place-items: center; }
+/* the whisper, the ticks and Stop keep to the card's own width */
+.mount { display: grid; justify-items: center; gap: 18px; padding: 4px 0 0; width: min(100%, var(--cw)); }
 .slot { width: var(--cw); aspect-ratio: 5 / 7; }
-.slot .card.big { --w: var(--cw); box-shadow: inset 0 0 0 1px var(--paper-edge); }
-.mount-foot { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px; }
-.mount .stop { color: var(--ink-soft); text-decoration-color: rgba(29, 26, 22, 0.35); }
-.chrono { display: flex; align-items: end; height: 18px; border-bottom: 1px solid var(--ink-soft); padding: 0 2px; margin-bottom: 14px; justify-self: start; }
-.chrono span { width: 14px; height: 7px; display: flex; justify-content: center; }
-.chrono span::before { content: ''; width: 1px; height: 100%; background: var(--ink-soft); }
+.slot .card.big { --w: var(--cw); }
+.mount-foot { width: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 6px 16px; }
+.mount-foot .stop { margin-left: auto; }
+.chrono { display: flex; align-items: end; height: 18px; border-bottom: 1px solid var(--muted); padding: 0 2px; margin-bottom: 14px; justify-self: start; }
+.chrono span { width: 11px; height: 7px; display: flex; justify-content: center; }
+.chrono span::before { content: ''; width: 1px; height: 100%; background: var(--muted); }
 .chrono span.done { height: 13px; }
-.chrono span.done::before { width: 2px; background: var(--ink); }
+.chrono span.done::before { width: 2px; background: var(--text); }
 #hold { display: grid; justify-items: center; gap: 12px; text-align: center; max-width: 40ch; padding: 12px 0; }
-#hold .oval { width: 200px; box-shadow: 0 0 0 1px var(--ink-soft), 0 0 0 5px var(--paper), 0 0 0 6px var(--ink-soft); }
+#hold .oval { width: 220px; }
 .hold-line { margin: 0; font-size: var(--step-1); line-height: 1.35; }
 
 /* ---------- the reveal ---------- */
@@ -293,18 +320,19 @@ button { font: inherit; cursor: pointer; }
 #verdict { margin: 6px 0 0; font-size: var(--step-3); font-weight: 800; line-height: 1.1; }
 #verdict:empty { display: none; }
 #verdict .sub { display: block; font-size: var(--step-0); font-weight: 400; line-height: 1.5; color: var(--muted); margin-top: 8px; max-width: 52ch; }
-.evidence { margin: 40px 0 0; padding: 14px 16px 12px; display: grid; gap: 10px; }
+.evidence { margin: 40px 0 0; padding: 16px 18px 12px; display: grid; gap: 10px; }
 @media (prefers-color-scheme: light) {
   .evidence { padding: 14px 0 12px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
 }
 #sheet { width: 100%; display: block; }
-.sheet-key { display: flex; flex-wrap: wrap; gap: 4px 22px; padding-top: 8px; border-top: 1px solid rgba(29, 26, 22, 0.16); }
+.sheet-key { display: flex; flex-wrap: wrap; gap: 4px 22px; padding-top: 8px; border-top: 1px solid var(--rec-faint); color: var(--rec-soft); }
+.sheet-key b { color: var(--rec-ink); }
 .sheet-key span { white-space: nowrap; }
-.sheet-key span::before { content: ''; display: inline-block; vertical-align: middle; margin-right: 7px; width: 22px; height: 0; border-top: 2px solid var(--ink); }
-.sheet-key .key-heart::before { border-top: 1.5px dashed var(--ink); }
-.sheet-key .key-skin::before { border-top: 2.5px dotted var(--ink); }
-.sheet-key .key-blink::before { width: 1px; height: 9px; border: 0; background: var(--ink); margin-right: 9px; }
-.sheet-key .key-mine::before { width: 2px; height: 13px; border: 0; background: var(--brass-on-paper); margin-right: 9px; }
+.sheet-key span::before { content: ''; display: inline-block; vertical-align: middle; margin-right: 7px; width: 22px; height: 0; border-top: 2px solid var(--rec-ink); }
+.sheet-key .key-heart::before { border-top: 1.5px dashed var(--rec-ink); }
+.sheet-key .key-skin::before { border-top: 3px dotted var(--rec-ink); }
+.sheet-key .key-blink::before { width: 1px; height: 9px; border: 0; background: var(--rec-ink); margin-right: 9px; }
+.sheet-key .key-mine::before { width: 2px; height: 13px; border: 0; background: var(--rec-brass); margin-right: 9px; }
 .sheet-key .key-jk::before { display: none; }
 /* the six cards fill the row, whatever the row's width */
 #truth-ask { margin-top: 48px; display: grid; gap: 14px; container-type: inline-size; }
@@ -361,19 +389,18 @@ button { font: inherit; cursor: pointer; }
   .hero-print figcaption { margin-left: 0; font-size: var(--step--1); padding-right: 40px; }
   .patter { margin-top: 40px; }
   .form { margin-top: 28px; max-width: none; }
-  .settle { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "plate" "glass"; gap: 16px; }
+  .settle { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "glass" "plate"; gap: 18px; }
   .screen-head h2 { font-size: var(--step-2); }
   .screen-head .lede { font-size: var(--step-0); }
   .kymo { width: 100%; }
-  .glass { grid-template-columns: 112px minmax(0, 1fr); }
-  .glass .oval { width: 112px; }
-  #reading { --cw: min(calc((100vh - 220px) / 1.8), calc((100vw - 110px) / 1.55)); }
-  .mount { min-width: 0; padding: 16px 18px 4px; }
+  .glass { grid-template-columns: 150px minmax(0, 1fr); gap: 10px 16px; }
+  .glass .oval { width: 150px; }
+  #reading { --cw: min(calc((100vh - 200px) / 1.4), calc((100vw - 60px) / 1.2)); }
   .reveal { grid-template-columns: 112px minmax(0, 1fr); gap: 18px; align-items: center; }
   #answer-card .card { --w: 112px; }
   .naming { display: contents; }
   #answer-title .lead { font-size: var(--step-0); }
-  #answer-title .name { font-size: var(--step-1); line-height: 1.12; }
+  #answer-title .name { font-size: clamp(1.6rem, 8.6vw, 2.2rem); line-height: 1.04; }
   .tell, #verdict { grid-column: 1 / -1; }
   .tell { font-size: var(--step-0); }
   #verdict { font-size: var(--step-2); margin: 0; }

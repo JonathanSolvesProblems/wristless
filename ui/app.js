@@ -86,9 +86,9 @@ function drawDrum(ctx, tex, { cx, R, top, bot, uPen, shade = 1, rims = 1, dpr = 
     let u = (uPen + Math.asin(dx) * R) % texW; if (u < 0) u += texW;
     ctx.drawImage(tex, Math.floor(u), 0, 1, texH, x, top, 1, bot - top);
   }
-  const ink = cssVar('--ink');
+  const ink = cssVar('--rec-ink');
   if (shade > 0) {
-    ctx.save(); ctx.fillStyle = ink; ctx.globalAlpha = 0.8;
+    ctx.save(); ctx.fillStyle = cssVar('--rec-shade'); ctx.globalAlpha = 0.8;
     const step = Math.max(2, Math.round(3.4 * dpr));
     for (let x = x0; x < x1; x += step) {
       const dx = (x + 0.5 - cx) / R; if (Math.abs(dx) >= 1) continue;
@@ -109,7 +109,7 @@ function drawDrum(ctx, tex, { cx, R, top, bot, uPen, shade = 1, rims = 1, dpr = 
     // top: the black end disc, a paper ring inside it, and the spindle
     ctx.fillStyle = ink;
     ctx.beginPath(); ctx.ellipse(cx, top, R, ry, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = cssVar('--paper'); ctx.lineWidth = lw * 0.8;
+    ctx.strokeStyle = cssVar('--rec'); ctx.lineWidth = lw * 0.8;
     ctx.beginPath(); ctx.ellipse(cx, top, R * 0.84, ry * 0.76, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillRect(cx - R * 0.035, top - R * 0.34, R * 0.07, R * 0.34);
     ctx.beginPath(); ctx.ellipse(cx, top - R * 0.34, R * 0.085, R * 0.026, 0, 0, Math.PI * 2); ctx.fill();
@@ -152,7 +152,7 @@ const drum = (() => {
   function write(pts) {
     const r = range.ap; if (!r) return;
     const g = geom(), mid = g.penY - g.top, A = 34 * s, B = 46 * s;
-    tctx.strokeStyle = cssVar('--ink'); tctx.lineWidth = 1.5 * s; tctx.lineJoin = 'round';
+    tctx.strokeStyle = cssVar('--trace'); tctx.lineWidth = 1.5 * s; tctx.lineJoin = 'round';
     for (const [t, v] of pts) {
       if (t < t0) continue;
       const p = Math.min(1, Math.max(0, (v - r.lo) / ((r.hi - r.lo) || 1)));
@@ -169,7 +169,7 @@ const drum = (() => {
     tctx.clearRect(x, 0, Math.min(ahead, C - x), tex.height); if (x + ahead > C) tctx.clearRect(0, 0, x + ahead - C, tex.height);
     let n = 0; while (n < queue.length && queue[n][0] <= penT) n++;
     if (n) write(queue.splice(0, n));
-    const g = geom(), ink = cssVar('--ink');
+    const g = geom(), ink = cssVar('--trace');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     // the brush at the right edge, so a column at sine dx shows the paper (pi/2 - asin dx) behind it
     drawDrum(ctx, tex, { cx: g.cx, R: g.R, top: g.top, bot: g.bot, uPen: uPen - (Math.PI / 2) * g.R, shade: 0, rims: 0 });
@@ -213,7 +213,9 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
   const cssH = passes.length * (lay.label + lay.strip + lay.gap) + lay.axis;
   const c = document.createElement('canvas'); c.width = Math.round(cssW * dpr); c.height = Math.round(cssH * dpr);
   const g = c.getContext('2d'); g.scale(dpr, dpr);
-  const ink = cssVar('--ink'), soft = cssVar('--ink-soft'), brass = cssVar('--brass-on-paper'), red = cssVar('--suit-red'), paper = cssVar('--paper');
+  // the record's own colours: ink on paper in the light theme, scratches through soot in the dark
+  const ink = cssVar('--rec-ink'), soft = cssVar('--rec-soft'), brass = cssVar('--rec-brass'), red = cssVar('--rec-red'), paper = cssVar('--rec');
+  const faint = cssVar('--rec-faint'), tellShade = cssVar('--rec-tell');
   g.fillStyle = paper; g.fillRect(0, 0, cssW, cssH);
   const maxDur = Math.max(...passes.map((p) => p.dur));
   const xOf = (ms) => lay.L + (ms / maxDur) * (cssW - lay.L - lay.R);
@@ -235,11 +237,11 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
     g.fillStyle = soft; g.font = `800 ${lay.narrow ? 14 : 17}px Besley`; g.textBaseline = 'middle';
     g.fillText(String(p.series), 0, top + hgt / 2);
     // paper rules
-    g.fillStyle = 'rgba(29,26,22,0.16)'; g.fillRect(lay.L, top, cssW - lay.L - lay.R, 1); g.fillRect(lay.L, bot, cssW - lay.L - lay.R, 1);
+    g.fillStyle = faint; g.fillRect(lay.L, top, cssW - lay.L - lay.R, 1); g.fillRect(lay.L, bot, cssW - lay.L - lay.R, 1);
     // the tell: the breath window of that presentation, shaded and underlined in brass
     if (tell && tell.series === p.series) {
       const a = xOf(tell.at + 1000), b = xOf(tell.at + 13000);
-      g.fillStyle = 'rgba(122,90,44,0.12)'; g.fillRect(a, top + 1, b - a, hgt - 1);
+      g.fillStyle = tellShade; g.fillRect(a, top + 1, b - a, hgt - 1);
       g.fillStyle = brass; g.fillRect(a, bot - 2, b - a, 2);
     }
     // card onsets and their indices above the strip
@@ -247,7 +249,7 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
       const x = Math.round(xOf(m.at)) + 0.5;
       const mine = m.card === guess, told = truth && m.card === truth && truth !== guess;
       if (mine || told) { g.fillStyle = mine ? brass : ink; g.fillRect(x - 1, top, 2, hgt); }
-      else { g.fillStyle = 'rgba(29,26,22,0.14)'; g.fillRect(x - 0.5, top, 1, hgt); }
+      else { g.fillStyle = faint; g.fillRect(x - 0.5, top, 1, hgt); }
       const card = byId(m.card);
       g.font = `${mine || told ? 900 : 700} ${lay.font}px Besley`; g.textBaseline = 'alphabetic';
       const label = card.suit === 'joker' ? 'Jk' : card.rank;
@@ -274,7 +276,7 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
     }
     g.stroke();
     // skin response, dotted
-    if (p.skin) { g.setLineDash([0.1, 3]); g.lineWidth = 1.9; g.lineCap = 'round'; trace(p.skin, top + hgt * 0.74, top + hgt * 0.88); }
+    if (p.skin) { g.setLineDash([0.1, 3.2]); g.lineWidth = 2.4; g.lineCap = 'round'; trace(p.skin, top + hgt * 0.74, top + hgt * 0.88); }
     g.setLineDash([]); g.lineCap = 'butt';
     // blinks, a tick each at the foot of the strip
     g.fillStyle = ink;
@@ -303,7 +305,7 @@ function paintSheet({ animate }) {
   // the paper on the drum, turning, then taken off and laid flat
   const W = canvas.width, H = canvas.height, R0 = W / (2 * Math.PI), cx = W / 2;
   const turn = 1400, unroll = 1200, speed = W / 2600; // px per ms, constant
-  const paper = cssVar('--paper');
+  const paper = cssVar('--rec');
   const t0 = performance.now();
   const step = (now) => {
     const e = now - t0;
