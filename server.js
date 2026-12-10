@@ -12,11 +12,15 @@ import { fileURLToPath } from 'node:url';
 import { startSensing, listCameras, sdkVersion } from './src/sense.js';
 import { CARDS, BUFFER, TIMING, makeSchedule } from './src/protocol.js';
 import { read } from './src/reader.js';
+import { buildSheet } from './src/sheet.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
 const READINGS = path.join(ROOT, process.env.READINGS_DIR ?? 'tmp/sessions');
 const KEY = process.env.PRESAGE_API_KEY ?? '';
+const UI = path.join(ROOT, process.env.UI_DIR ?? 'ui');
+// Design renders only (tools/shots): lets a script push events down the same SSE path.
+const DESIGN = process.env.DESIGN === '1';
 
 const clients = new Set();
 const send = (obj) => { const line = `data: ${JSON.stringify(obj)}\n\n`; for (const c of clients) c.write(line); };
@@ -186,10 +190,11 @@ async function finish(s) {
   const { rows, ...answer } = r;
   s.answer = { ...answer, savedAt: Date.now() };
   s.rows = rows.map((x) => ({ i: x.i, series: x.series, card: x.card, values: x.values, valid: x.valid, why: x.why }));
+  s.sheet = buildSheet({ samples: s.samples, presentations: s.presentations.filter(Boolean), rows, guess: answer.guess });
   s.phase = 'answered';
   save(s); // the answer is on disk before the player is asked for their card
   session = null;
-  send({ type: 'answer', id: s.id, guess: answer.guess, ranking: answer.ranking, margin: answer.margin, bySignal: answer.bySignal, lykkenGuess: answer.lykkenGuess, voids: answer.voids, signal: answer.signal });
+  send({ type: 'answer', id: s.id, guess: answer.guess, ranking: answer.ranking, margin: answer.margin, bySignal: answer.bySignal, lykkenGuess: answer.lykkenGuess, voids: answer.voids, signal: answer.signal, sheet: s.sheet });
 }
 
 function recordTruth(id, card) {
@@ -204,7 +209,19 @@ function recordTruth(id, card) {
   return { hit: s.answer.guess === card, topTwo: s.answer.ranking.slice(0, 2).some((r) => r.card === card), rankOfTruth: s.answer.ranking.findIndex((r) => r.card === card) + 1 };
 }
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json' };
+
+// A saved reading as the reveal shows it: no raw samples, no video, nothing but the
+// answer, the sheet and (once told) the card the player wrote.
+function publicReading(id) {
+  if (!/^[\w-]+$/.test(id)) throw new Error('Bad reading id.');
+  const f = sessionFile(id);
+  if (!fs.existsSync(f)) throw new Error('No such reading.');
+  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
+  if (!s.answer) throw new Error('This reading has no answer yet.');
+  const sheet = s.sheet ?? buildSheet({ samples: s.samples, presentations: (s.presentations ?? []).filter(Boolean), rows: s.rows ?? [], guess: s.answer.guess });
+  return { id: s.id, player: s.player || null, cards: s.cards, guess: s.answer.guess, ranking: s.answer.ranking, margin: s.answer.margin, bySignal: s.answer.bySignal, voids: s.answer.voids, sheet, truth: s.truth?.card ?? null };
+}
 
 function body(req) {
   return new Promise((res, rej) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 1e5) rej(new Error('too big')); }); req.on('end', () => { try { res(d ? JSON.parse(d) : {}); } catch (e) { rej(e); } }); });
@@ -231,10 +248,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/abort') { await stopSession('stopped by player'); return json(res, 200, { ok: true }); }
     if (req.method === 'POST' && url.pathname === '/api/truth') { const b = await body(req); return json(res, 200, recordTruth(b.id, b.card)); }
+    if (req.method === 'GET' && url.pathname.startsWith('/api/readings/')) return json(res, 200, publicReading(decodeURIComponent(url.pathname.slice('/api/readings/'.length))));
+    if (DESIGN && req.method === 'POST' && url.pathname === '/api/design/emit') { send(await body(req)); return json(res, 200, { ok: true }); }
     // static files from ui/
     let p = url.pathname === '/' ? '/index.html' : url.pathname;
-    const file = path.normalize(path.join(ROOT, 'ui', p));
-    if (!file.startsWith(path.join(ROOT, 'ui'))) return json(res, 403, { error: 'forbidden' });
+    const file = path.normalize(path.join(UI, p));
+    if (!file.startsWith(UI)) return json(res, 403, { error: 'forbidden' });
     if (!fs.existsSync(file)) return json(res, 404, { error: 'not found' });
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);

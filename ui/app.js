@@ -1,27 +1,62 @@
 // Wristless page: shows the cards and the result; the server does the reading.
 const $ = (id) => document.getElementById(id);
-const SUIT = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣', joker: '★' };
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+// The four pips and the stylus nib, drawn once and used by the cards and the sheet (charter law 6).
+const PIPS = {
+  hearts: 'M50 90C47 85 38 77 26 66C12 54 4 44 4 30C4 16 14 6 27 6C37 6 45 12 50 21C55 12 63 6 73 6C86 6 96 16 96 30C96 44 88 54 74 66C62 77 53 85 50 90Z',
+  diamonds: 'M50 3C58 20 70 36 86 50C70 64 58 80 50 97C42 80 30 64 14 50C30 36 42 20 50 3Z',
+  spades: 'M50 4C56 16 70 28 82 38C92 46 97 54 97 63C97 75 88 83 77 83C68 83 60 78 55 71C56 82 60 90 68 96L32 96C40 90 44 82 45 71C40 78 32 83 23 83C12 83 3 75 3 63C3 54 8 46 18 38C30 28 44 16 50 4Z',
+  clubs: 'M50 8a19 19 0 1 1 0 38a19 19 0 1 1 0-38ZM27 38a19 19 0 1 1 0 38a19 19 0 1 1 0-38ZM73 38a19 19 0 1 1 0 38a19 19 0 1 1 0-38ZM43 40L57 40L61 60L39 60ZM46 58C46 78 42 88 32 96L68 96C58 88 54 78 54 58Z',
+};
+// the stylus point of Marey's lever: rounded shoulder, long writing point
+const NIB = { d: 'M20 0Q31 9 36 30Q28 62 20 100Q12 62 4 30Q9 9 20 0Z', w: 40, h: 100 };
+const SIGNAL_NAMES = { chestSuppression: 'Chest breathing', bellySuppression: 'Belly breathing', heartSlowing: 'Heart rate', skinRise: 'Skin response', blinkHold: 'Blinks', faceFlicker: 'Your face' };
+const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+
 let config = null;
 let readingId = null;
 let total = 0;
+let sheetState = null; // { sheet, guess, truth }
+const isRed = (c) => c.suit === 'hearts' || c.suit === 'diamonds';
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-function cardEl(card, cls = '') {
-  const el = document.createElement('div');
-  const red = card.suit === 'hearts' || card.suit === 'diamonds';
-  el.className = `card ${red ? 'red' : ''} ${card.suit === 'joker' ? 'joker' : ''} ${cls}`;
+function svg(viewBox, d, cls) {
+  const s = document.createElementNS(SVGNS, 'svg');
+  s.setAttribute('viewBox', viewBox); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor');
+  s.append(p); return s;
+}
+const svgPip = (suit, cls = 'pip') => svg('0 0 100 100', PIPS[suit], cls);
+
+// Every card carries the same ink: two indices and one central emblem (charter law 5).
+function cardEl(card, cls = '', tag = 'div') {
+  const el = document.createElement(tag);
+  el.className = `card ${isRed(card) ? 'red' : ''} ${card.suit === 'joker' ? 'joker' : ''} ${cls}`.trim();
   el.dataset.id = card.id;
-  const s = SUIT[card.suit];
-  const r = card.rank || 'JOKER';
-  el.innerHTML = card.suit === 'joker'
-    ? `<span class="pip">${s}</span>`
-    : `<span class="corner tl">${r}<br>${s}</span><span class="pip">${s}</span><span class="corner br">${r}<br>${s}</span>`;
+  el.setAttribute('aria-label', card.name);
+  if (tag !== 'button') el.setAttribute('role', 'img');
+  if (card.suit === 'joker') {
+    el.append(svg(`0 0 ${NIB.w} ${NIB.h}`, NIB.d, 'emblem'));
+    const j = document.createElement('span'); j.className = 'jk'; j.textContent = 'Joker'; el.append(j);
+    return el;
+  }
+  for (const pos of ['tl', 'br']) {
+    const i = document.createElement('span'); i.className = `idx ${pos}`;
+    const r = document.createElement('span'); r.textContent = card.rank;
+    i.append(r, svgPip(card.suit));
+    el.append(i);
+  }
+  el.append(svgPip(card.suit, 'emblem'));
   return el;
 }
 const byId = (id) => (id === config.buffer.id ? config.buffer : config.cards.find((c) => c.id === id));
 
 function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
-  $('abort').classList.toggle('hidden', !(id === 'settle' || id === 'reading'));
+  if (id === 'settle') drum.start(); else drum.stop();
+  window.scrollTo(0, 0);
 }
 
 async function post(path, body) {
@@ -31,123 +66,461 @@ async function post(path, body) {
   return j;
 }
 
-function drawTrace(canvas, pts, color) {
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!pts || pts.length < 2) return;
-  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
-  const vs = pts.map((p) => p[1]);
-  const lo = Math.min(...vs), hi = Math.max(...vs);
-  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
-  pts.forEach(([t, v], i) => {
-    const x = ((t - t0) / Math.max(1, t1 - t0)) * canvas.width;
-    const y = canvas.height - 8 - ((v - lo) / Math.max(1e-9, hi - lo)) * (canvas.height - 16);
-    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-  });
-  ctx.stroke();
+function pathNib(ctx, x, yTip, h, color) {
+  const s = h / NIB.h;
+  ctx.save(); ctx.translate(x - (NIB.w * s) / 2, yTip - h); ctx.scale(s, s);
+  ctx.fillStyle = color; ctx.fill(new Path2D(NIB.d)); ctx.restore();
 }
 
-// Draw a preview frame (RGB, base64) with a head-and-shoulders guide: the SDK needs the
-// face and the top of the chest in view for pulse and breathing.
+// ---------- the drum, engraved ----------
+// A vertical-axis drum seen from the front: each screen column shows the paper at the angle
+// whose sine is its offset from the axis. Shading is engraver's hatching, vertical lines that
+// thicken toward the flanks, in the hand of the 1878 plates (law 16). The drum turns at one
+// constant speed (law 3).
+function drawDrum(ctx, tex, { cx, R, top, bot, uPen, shade = 1, rims = 1, dpr = 1 }) {
+  const texW = tex.width, texH = tex.height;
+  const x0 = Math.max(0, Math.floor(cx - R)), x1 = Math.min(ctx.canvas.width, Math.ceil(cx + R));
+  for (let x = x0; x < x1; x++) {
+    const dx = (x + 0.5 - cx) / R;
+    if (dx <= -1 || dx >= 1) continue;
+    let u = (uPen + Math.asin(dx) * R) % texW; if (u < 0) u += texW;
+    ctx.drawImage(tex, Math.floor(u), 0, 1, texH, x, top, 1, bot - top);
+  }
+  const ink = cssVar('--ink');
+  if (shade > 0) {
+    ctx.save(); ctx.fillStyle = ink; ctx.globalAlpha = 0.8;
+    const step = Math.max(2, Math.round(3.4 * dpr));
+    for (let x = x0; x < x1; x += step) {
+      const dx = (x + 0.5 - cx) / R; if (Math.abs(dx) >= 1) continue;
+      // light from the upper left: the right flank darkest, the left flank half as dark
+      const d = (1 - Math.sqrt(1 - dx * dx)) * (dx > 0 ? 1.3 : 0.75) + (dx > 0.2 ? 0.08 : 0);
+      const w = Math.min(step - 0.7, d * 3 * dpr) * shade;
+      if (w > 0.35) ctx.fillRect(x, top, w, bot - top);
+    }
+    ctx.restore();
+  }
+  if (rims > 0) {
+    const ry = R * 0.1, lw = Math.max(1.2, 1.3 * dpr);
+    ctx.save(); ctx.globalAlpha = rims; ctx.strokeStyle = ink; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(cx - R, top); ctx.lineTo(cx - R, bot); ctx.moveTo(cx + R, top); ctx.lineTo(cx + R, bot); ctx.stroke();
+    // bottom rim: the near half of the band, doubled
+    ctx.beginPath(); ctx.ellipse(cx, bot, R, ry, 0, 0, Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, bot - ry * 0.4, R, ry, 0, 0, Math.PI); ctx.stroke();
+    // top: the black end disc, a paper ring inside it, and the spindle
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.ellipse(cx, top, R, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = cssVar('--paper'); ctx.lineWidth = lw * 0.8;
+    ctx.beginPath(); ctx.ellipse(cx, top, R * 0.84, ry * 0.76, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillRect(cx - R * 0.035, top - R * 0.34, R * 0.07, R * 0.34);
+    ctx.beginPath(); ctx.ellipse(cx, top - R * 0.34, R * 0.085, R * 0.026, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// The settle screen: Ludwig's kymograph (plates/kymograph.webp). Its brush g writes your pulse
+// on the turning drum h, riding on your breathing, as arterial traces did. KYMO is the drum's
+// geometry in the plate's own pixels (tools/make-kymograph-plate.py). The brush touches the
+// drum's right edge; the paper turns toward you, so the last nine seconds lie across the
+// front, newest at the brush.
+const KYMO = { w: 620, cx: 181, R: 113, top: 102, bot: 455, pen: [294, 281], float: [475, 249] };
+const drum = (() => {
+  const SECS_PER_TURN = 18, DELAY = 1500, KEEP = 14000;
+  // skew: the samples' clock minus this page's clock, fixed on the first samples so the drum
+  // keeps one constant speed; the brush runs DELAY behind the newest sample.
+  let canvas, ctx, tex, tctx, raf = 0, t0 = 0, C = 0, s = 1, last = null, queue = [], hist = { ap: [], chest: [] }, range = {}, skew = null;
+  const clock = () => Date.now() + (skew ?? 0);
+  const geom = () => ({ cx: KYMO.cx * s, R: KYMO.R * s, top: (KYMO.top + 4) * s, bot: (KYMO.bot - 4) * s, penY: KYMO.pen[1] * s });
+  function setup() {
+    canvas = $('drum'); ctx = canvas.getContext('2d');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr);
+    s = canvas.width / KYMO.w;
+    const g = geom();
+    C = Math.round(2 * Math.PI * g.R);
+    tex = document.createElement('canvas'); tex.width = C; tex.height = Math.round(g.bot - g.top);
+    tctx = tex.getContext('2d');
+    skew = null; t0 = Date.now(); last = null; queue = []; hist = { ap: [], chest: [] }; range = {};
+  }
+  const uAt = (t) => ((t - t0) / 1000) * (C / SECS_PER_TURN);
+  // the chest value at time t, from the recent history, 0..1
+  function breathAt(t) {
+    const h = hist.chest, r = range.chest; if (!h.length || !r) return 0.5;
+    let lo = 0, hi = h.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (h[m][0] < t) lo = m + 1; else hi = m; }
+    return Math.min(1, Math.max(0, (h[lo][1] - r.lo) / ((r.hi - r.lo) || 1)));
+  }
+  function write(pts) {
+    const r = range.ap; if (!r) return;
+    const g = geom(), mid = g.penY - g.top, A = 34 * s, B = 46 * s;
+    tctx.strokeStyle = cssVar('--ink'); tctx.lineWidth = 1.5 * s; tctx.lineJoin = 'round';
+    for (const [t, v] of pts) {
+      if (t < t0) continue;
+      const p = Math.min(1, Math.max(0, (v - r.lo) / ((r.hi - r.lo) || 1)));
+      const u = uAt(t) % C, y = mid - (p - 0.5) * 2 * A - (breathAt(t) - 0.5) * 2 * B;
+      if (last && t - last.t < 600 && u >= last.u) { tctx.beginPath(); tctx.moveTo(last.u, last.y); tctx.lineTo(u, y); tctx.stroke(); }
+      last = { t, u, y };
+    }
+  }
+  function frame() {
+    raf = requestAnimationFrame(frame);
+    const penT = Math.max(t0, clock() - DELAY), uPen = uAt(penT) % C;
+    // the paper coming round to the brush is clean
+    const ahead = Math.round(30 * s), x = (uPen + 2) % C;
+    tctx.clearRect(x, 0, Math.min(ahead, C - x), tex.height); if (x + ahead > C) tctx.clearRect(0, 0, x + ahead - C, tex.height);
+    let n = 0; while (n < queue.length && queue[n][0] <= penT) n++;
+    if (n) write(queue.splice(0, n));
+    const g = geom(), ink = cssVar('--ink');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // the brush at the right edge, so a column at sine dx shows the paper (pi/2 - asin dx) behind it
+    drawDrum(ctx, tex, { cx: g.cx, R: g.R, top: g.top, bot: g.bot, uPen: uPen - (Math.PI / 2) * g.R, shade: 0, rims: 0 });
+    // the brush g, from the float f to where it touches the paper
+    const tipY = last ? g.top + last.y : g.penY, fx = KYMO.float[0] * s, fy = KYMO.float[1] * s, ex = g.cx + g.R + 1.5 * s;
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.6 * s; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(fx - 10 * s, fy + 2 * s); ctx.quadraticCurveTo((fx + ex) / 2, (fy + tipY) / 2 + 9 * s, ex, tipY); ctx.stroke();
+  }
+  return {
+    start() { if (raf) return; setup(); raf = requestAnimationFrame(frame); },
+    stop() { cancelAnimationFrame(raf); raf = 0; },
+    push(ev) {
+      if (!raf) return;
+      const ts = ['ap', 'chest'].flatMap((ch) => (ev[ch] ?? []).map((p) => p[0]));
+      if (!ts.length) return;
+      const newest = Math.max(...ts), oldest = Math.min(...ts), sk = newest - Date.now();
+      if (skew == null || Math.abs(sk - skew) > 4000) { skew = sk; t0 = oldest; queue = []; last = null; tctx.clearRect(0, 0, tex.width, tex.height); }
+      for (const ch of ['ap', 'chest']) {
+        const h = hist[ch], lastT = h.length ? h[h.length - 1][0] : -Infinity;
+        for (const p of ev[ch] ?? []) if (p[0] > lastT) { h.push(p); if (ch === 'ap') queue.push(p); }
+        while (h.length && h[0][0] < newest - KEEP) h.shift();
+        if (!h.length) continue;
+        // the scale follows the last few seconds, as a recording lever is re-zeroed
+        const vs = h.map((p) => p[1]).sort((a, b) => a - b);
+        const lo = vs[Math.floor(vs.length * 0.02)], hi = vs[Math.floor(vs.length * 0.98)];
+        const r = range[ch]; range[ch] = r ? { lo: r.lo + 0.25 * (lo - r.lo), hi: r.hi + 0.25 * (hi - r.hi) } : { lo, hi };
+      }
+    },
+  };
+})();
+
+// ---------- the sheet ----------
+function sheetLayout(cssW) {
+  const narrow = cssW < 560;
+  return { narrow, L: narrow ? 18 : 30, R: 6, label: narrow ? 18 : 20, strip: narrow ? 70 : 96, gap: narrow ? 10 : 14, axis: 22, font: narrow ? 11 : 12 };
+}
+
+function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
+  const lay = sheetLayout(cssW);
+  const passes = sheet.passes;
+  const cssH = passes.length * (lay.label + lay.strip + lay.gap) + lay.axis;
+  const c = document.createElement('canvas'); c.width = Math.round(cssW * dpr); c.height = Math.round(cssH * dpr);
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const ink = cssVar('--ink'), soft = cssVar('--ink-soft'), brass = cssVar('--brass-on-paper'), red = cssVar('--suit-red'), paper = cssVar('--paper');
+  g.fillStyle = paper; g.fillRect(0, 0, cssW, cssH);
+  const maxDur = Math.max(...passes.map((p) => p.dur));
+  const xOf = (ms) => lay.L + (ms / maxDur) * (cssW - lay.L - lay.R);
+  const hearts = passes.flatMap((p) => p.heart.map((h) => h[1])).sort((a, b) => a - b);
+  const hLo = hearts[Math.floor(hearts.length * 0.03)] ?? 50, hHi = hearts[Math.floor(hearts.length * 0.97)] ?? 100;
+  const tell = sheet.tell;
+  const trace = (vals, yTop, yBot) => {
+    g.beginPath(); let pen = false;
+    vals.forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      const x = xOf(i * sheet.binMs), y = yBot - v * (yBot - yTop);
+      if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; }
+    });
+    g.stroke();
+  };
+  passes.forEach((p, k) => {
+    const y0 = k * (lay.label + lay.strip + lay.gap), top = y0 + lay.label, hgt = lay.strip, bot = top + hgt;
+    // pass numeral
+    g.fillStyle = soft; g.font = `800 ${lay.narrow ? 14 : 17}px Besley`; g.textBaseline = 'middle';
+    g.fillText(String(p.series), 0, top + hgt / 2);
+    // paper rules
+    g.fillStyle = 'rgba(29,26,22,0.16)'; g.fillRect(lay.L, top, cssW - lay.L - lay.R, 1); g.fillRect(lay.L, bot, cssW - lay.L - lay.R, 1);
+    // the tell: the breath window of that presentation, shaded and underlined in brass
+    if (tell && tell.series === p.series) {
+      const a = xOf(tell.at + 1000), b = xOf(tell.at + 13000);
+      g.fillStyle = 'rgba(122,90,44,0.12)'; g.fillRect(a, top + 1, b - a, hgt - 1);
+      g.fillStyle = brass; g.fillRect(a, bot - 2, b - a, 2);
+    }
+    // card onsets and their indices above the strip
+    for (const m of p.marks) {
+      const x = Math.round(xOf(m.at)) + 0.5;
+      const mine = m.card === guess, told = truth && m.card === truth && truth !== guess;
+      if (mine || told) { g.fillStyle = mine ? brass : ink; g.fillRect(x - 1, top, 2, hgt); }
+      else { g.fillStyle = 'rgba(29,26,22,0.14)'; g.fillRect(x - 0.5, top, 1, hgt); }
+      const card = byId(m.card);
+      g.font = `${mine || told ? 900 : 700} ${lay.font}px Besley`; g.textBaseline = 'alphabetic';
+      const label = card.suit === 'joker' ? 'Jk' : card.rank;
+      g.fillStyle = mine ? brass : !m.valid && !m.buffer ? soft : card.suit === 'joker' ? soft : isRed(card) ? red : ink;
+      const isTell = tell && tell.series === p.series && tell.i === m.i;
+      const tw = g.measureText(label).width, pipS = lay.font * 0.82, lx = x + (isTell ? 8 : 3);
+      g.fillText(label, lx, top - 5);
+      if (card.suit !== 'joker') { g.save(); g.translate(lx + tw + 1.5, top - 5 - pipS * 0.88); g.scale(pipS / 100, pipS / 100); g.fill(new Path2D(PIPS[card.suit])); g.restore(); }
+      if (!m.valid && !m.buffer) { g.fillStyle = soft; g.fillRect(lx, top - 5 - lay.font * 0.32, tw + pipS + 2, 1); }
+      if (told) { g.fillStyle = ink; g.fillRect(lx, top - 2.5, tw + pipS + 2, 1.2); }
+      if (isTell) pathNib(g, x, top + 1, lay.narrow ? 12 : 15, brass);
+    }
+    g.strokeStyle = ink; g.lineJoin = 'round';
+    // breathing, solid
+    g.lineWidth = 1.5; trace(p.breath, top + 5, top + hgt * 0.46);
+    // heart rate beat by beat, dashed
+    g.lineWidth = 1.3; g.setLineDash([3.5, 2]); g.beginPath();
+    let prevT = null;
+    for (const [t, bpm] of p.heart) {
+      const x = xOf(t), v = Math.min(1, Math.max(0, (bpm - hLo) / ((hHi - hLo) || 1)));
+      const y = top + hgt * 0.7 - v * hgt * 0.19;
+      if (prevT != null && t - prevT < 2500) g.lineTo(x, y); else g.moveTo(x, y);
+      prevT = t;
+    }
+    g.stroke();
+    // skin response, dotted
+    if (p.skin) { g.setLineDash([0.1, 3]); g.lineWidth = 1.9; g.lineCap = 'round'; trace(p.skin, top + hgt * 0.74, top + hgt * 0.88); }
+    g.setLineDash([]); g.lineCap = 'butt';
+    // blinks, a tick each at the foot of the strip
+    g.fillStyle = ink;
+    for (const t of p.blinks ?? []) g.fillRect(xOf(t) - 0.5, bot - 6, 1, 5);
+  });
+  // time axis: seconds into each pass
+  const yA = passes.length * (lay.label + lay.strip + lay.gap) + 2;
+  g.fillStyle = soft; g.font = `400 ${lay.font}px Besley`; g.textBaseline = 'top';
+  for (let s = 0; s * 1000 <= maxDur; s += 15) {
+    const x = xOf(s * 1000);
+    g.fillRect(x, yA - 6, 1, 4);
+    if (s % 30 === 0) g.fillText(`${s} s`, x + 2, yA);
+  }
+  return { canvas: c, cssH };
+}
+
+function paintSheet({ animate }) {
+  const canvas = $('sheet'); if (!sheetState) return;
+  const cssW = canvas.clientWidth || canvas.parentElement.clientWidth;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const flat = drawSheetFlat(cssW, dpr, sheetState);
+  canvas.style.height = `${flat.cssH}px`;
+  canvas.width = flat.canvas.width; canvas.height = flat.canvas.height;
+  const ctx = canvas.getContext('2d');
+  if (!animate || REDUCED) { ctx.drawImage(flat.canvas, 0, 0); return; }
+  // the paper on the drum, turning, then taken off and laid flat
+  const W = canvas.width, H = canvas.height, R0 = W / (2 * Math.PI), cx = W / 2;
+  const turn = 1400, unroll = 1200, speed = W / 2600; // px per ms, constant
+  const paper = cssVar('--paper');
+  const t0 = performance.now();
+  const step = (now) => {
+    const e = now - t0;
+    ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+    if (e < turn) {
+      drawDrum(ctx, flat.canvas, { cx, R: R0, top: 0, bot: H, uPen: (W / 2 + e * speed) % W, rims: 0, dpr });
+      requestAnimationFrame(step);
+    } else if (e < turn + unroll) {
+      const p = (e - turn) / unroll, q = p * p * (3 - 2 * p);
+      const R = R0 / Math.max(0.0025, (1 - q) ** 2);
+      drawDrum(ctx, flat.canvas, { cx, R, top: 0, bot: H, uPen: cx + ((turn * speed) % W) * (1 - q), shade: 1 - q, rims: 0, dpr });
+      requestAnimationFrame(step);
+    } else ctx.drawImage(flat.canvas, 0, 0);
+  };
+  requestAnimationFrame(step);
+}
+
+// ---------- the reveal ----------
+function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth }) {
+  readingId = id;
+  sheetState = sheet?.passes?.length ? { sheet, guess, truth: truth ?? null } : null;
+  const c = guess ? byId(guess) : null;
+  $('answer-card').replaceChildren(...(c ? [cardEl(c, 'big deal')] : []));
+  // "of Hearts" stays together, so a narrow line breaks after the rank
+  $('answer-lead').classList.toggle('hidden', !c);
+  $('answer-name').textContent = c ? c.name.replace(/ (\S+)$/, ' $1') : "I couldn't read you this time";
+  const tell = sheet?.tell;
+  $('tell').textContent = tell ? `At ${tell.clock}, ${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}` : '';
+  document.querySelector('#answer .evidence').classList.toggle('hidden', !sheetState);
+  $('verdict').replaceChildren();
+  $('truth-ask').classList.toggle('hidden', !!truth);
+  $('truth-cards').replaceChildren(...config.cards.map((x) => {
+    const el = cardEl(x, 'small', 'button');
+    el.onclick = () => tellTruth(x.id);
+    return el;
+  }));
+  // the order as a line of type: the card's name and how far it stood out
+  $('order').replaceChildren(...(ranking ?? []).map((r) => {
+    const card = byId(r.card), li = document.createElement('li');
+    if (r.card === guess) li.className = 'mine';
+    const n = document.createElement('span'); n.className = 'nm'; n.textContent = card.name;
+    const z = document.createElement('span'); z.className = 'z'; z.textContent = `${r.score >= 0 ? '+' : '−'}${Math.abs(r.score).toFixed(2)}`;
+    li.append(n, z); return li;
+  }));
+  // one sentence: which card each signal, read alone, would have named
+  const named = new Map();
+  for (const [k, v] of Object.entries(bySignal ?? {})) if (v) named.set(v, [...(named.get(v) ?? []), (SIGNAL_NAMES[k] ?? k).toLowerCase()]);
+  const clauses = [...named].map(([cardId, sigs], i) => `${andList(sigs)}${i ? '' : ' would have named'} the ${byId(cardId).name}`);
+  if (clauses.length > 1) clauses[clauses.length - 1] = `and ${clauses[clauses.length - 1]}`;
+  $('bysignal').textContent = clauses.length ? `Read alone, ${clauses.join(clauses.length > 2 ? '; ' : ', ')}.` : '';
+  const seriesOf = (i) => sheet?.passes?.find((p) => p.marks.some((m) => m.i === i))?.series;
+  $('voids').replaceChildren(...(voids ?? []).map((v) => {
+    const li = document.createElement('li'); li.textContent = `Pass ${seriesOf(v.i) ?? '?'}, ${byId(v.card).name}: not counted (${v.why.join(', ')}).`; return li;
+  }));
+  show('answer');
+  requestAnimationFrame(() => paintSheet({ animate: true }));
+  if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth);
+}
+
+function verdict(r, card) {
+  const v = $('verdict'); v.replaceChildren();
+  const s = document.createElement('span'); s.className = 'sub';
+  if (r.hit) {
+    v.append('I was right');
+    s.textContent = `You wrote the ${byId(card).name}.`;
+  } else {
+    v.append('I missed');
+    s.textContent = `You wrote the ${byId(card).name}${r.rankOfTruth ? `, my ${ORD[r.rankOfTruth] ?? r.rankOfTruth} guess of six` : ''}. Its moments are marked in black on the sheet.`;
+  }
+  v.append(s);
+}
+
+async function tellTruth(card) {
+  try {
+    const r = await post('/api/truth', { id: readingId, card });
+    $('truth-ask').classList.add('hidden');
+    verdict(r, card);
+    if (sheetState) { sheetState.truth = card; paintSheet({ animate: false }); }
+  } catch (e) { $('verdict').textContent = e.message; }
+}
+
+// ---------- live events ----------
+// The looking glass prints the camera in the plates' paper and ink, mirrored.
 function drawFrame(canvas, ev) {
   const ctx = canvas.getContext('2d');
-  const bytes = Uint8Array.from(atob(ev.rgb), (c) => c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(ev.rgb), (ch) => ch.charCodeAt(0));
+  const n = ev.w * ev.h, lum = new Float32Array(n);
+  for (let p = 0, k = 0; k < n; p += 3, k++) lum[k] = 0.299 * bytes[p] + 0.587 * bytes[p + 1] + 0.114 * bytes[p + 2];
+  const sorted = Float32Array.from(lum).sort();
+  const lo = sorted[Math.floor(n * 0.04)], hi = sorted[Math.floor(n * 0.97)], span = Math.max(20, hi - lo);
+  const P = [240, 234, 215], I = [29, 26, 22];
   const img = new ImageData(ev.w, ev.h);
-  for (let p = 0, q = 0; p < bytes.length; p += 3, q += 4) { img.data[q] = bytes[p]; img.data[q + 1] = bytes[p + 1]; img.data[q + 2] = bytes[p + 2]; img.data[q + 3] = 255; }
+  for (let k = 0, q = 0; k < n; k++, q += 4) {
+    const t = Math.min(1, Math.max(0, (hi - lum[k]) / span)) ** 1.15; // 0 paper, 1 ink
+    img.data[q] = P[0] + (I[0] - P[0]) * t; img.data[q + 1] = P[1] + (I[1] - P[1]) * t; img.data[q + 2] = P[2] + (I[2] - P[2]) * t; img.data[q + 3] = 255;
+  }
   const off = new OffscreenCanvas(ev.w, ev.h);
   off.getContext('2d').putImageData(img, 0, 0);
-  // mirror, like a looking glass
   ctx.save(); ctx.translate(canvas.width, 0); ctx.scale(-1, 1);
   ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
   ctx.restore();
+  // where the head and shoulders go: the SDK needs the face and the top of the chest
+  // a ruled guide in ink on a paper bed, so it reads over light and dark parts of the print
   const W = canvas.width, H = canvas.height;
-  ctx.strokeStyle = 'rgba(216,180,90,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
-  ctx.beginPath(); ctx.ellipse(W / 2, H * 0.36, W * 0.11, H * 0.24, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(W * 0.22, H); ctx.quadraticCurveTo(W * 0.27, H * 0.66, W * 0.42, H * 0.64); ctx.lineTo(W * 0.58, H * 0.64); ctx.quadraticCurveTo(W * 0.73, H * 0.66, W * 0.78, H); ctx.stroke();
-  ctx.setLineDash([]);
+  const guide = () => {
+    ctx.beginPath(); ctx.ellipse(W / 2, H * 0.36, W * 0.11, H * 0.24, 0, 0, Math.PI * 2);
+    ctx.moveTo(W * 0.22, H); ctx.quadraticCurveTo(W * 0.27, H * 0.66, W * 0.42, H * 0.64); ctx.lineTo(W * 0.58, H * 0.64); ctx.quadraticCurveTo(W * 0.73, H * 0.66, W * 0.78, H);
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.strokeStyle = cssVar('--paper'); ctx.globalAlpha = 0.75; ctx.lineWidth = 4; guide();
+  ctx.strokeStyle = cssVar('--ink'); ctx.globalAlpha = 1; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); guide();
+  ctx.restore();
 }
+
+function setProgress(of, done) {
+  total = of;
+  $('progress').replaceChildren(...Array.from({ length: of }, (_, k) => { const s = document.createElement('span'); if (k < done) s.className = 'done'; return s; }));
+}
+// what I can read so far, said in one line, rewritten only when it changes
+const pens = { face: false, heart: false, breath: false, skin: false };
+const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+function pen(key, ok) {
+  pens[key] = ok;
+  if (!pens.face) { setPens('Looking for your face.'); return; }
+  const names = { heart: 'your pulse', breath: 'your breathing', skin: 'your skin response' };
+  const have = Object.keys(names).filter((k) => pens[k]).map((k) => names[k]);
+  const wait = Object.keys(names).filter((k) => !pens[k]).map((k) => names[k]);
+  setPens(`I can see you.${have.length ? ` I have ${andList(have)}.` : ''}${wait.length ? ` Still waiting for ${andList(wait)}.` : ''}`);
+}
+function setPens(text) { if ($('pens').textContent !== text) $('pens').textContent = text; }
 
 function onEvent(ev) {
   switch (ev.type) {
-    case 'settle': show('settle'); break;
+    case 'settle': show('settle'); for (const k of Object.keys(pens)) pens[k] = false; pen('face', false); break;
     case 'frame': drawFrame($('reading').classList.contains('active') ? $('hold-preview') : $('preview'), ev); break;
-    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('hold-hint').textContent = ev.hint || ''; break;
+    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('hold-hint').textContent = ev.hint || ''; if (!$('reading').classList.contains('active')) show('reading'); break;
     case 'resume': $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); break;
-    case 'progress': {
-      const done = $('progress').querySelectorAll('.done').length;
-      total = ev.of;
-      $('progress').innerHTML = '<span></span>'.repeat(total);
-      [...$('progress').children].slice(0, done).forEach((x) => x.classList.add('done'));
-      break;
-    }
-    case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); $('c-face').classList.toggle('ok', ev.code === 0); break;
+    case 'progress': setProgress(ev.of, $('progress').querySelectorAll('.done').length); break;
+    case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); pen('face', ev.code === 0); break;
     case 'live':
-      $('c-heart').classList.toggle('ok', (ev.ap?.length ?? 0) > 10);
-      $('c-breath').classList.toggle('ok', (ev.chest?.length ?? 0) > 10);
-      $('c-skin').classList.toggle('ok', !!ev.eda);
-      drawTrace($('wave'), ev.ap, '#e0646b');
-      drawTrace($('chest'), ev.chest, '#d8b45a');
+      pens.heart = (ev.ap?.length ?? 0) > 10;
+      pens.breath = (ev.chest?.length ?? 0) > 10;
+      pen('skin', !!ev.eda);
+      drum.push(ev);
       break;
     case 'reading':
-      total = ev.of;
-      $('progress').innerHTML = '<span></span>'.repeat(total);
+      setProgress(ev.of, 0);
       $('slot').replaceChildren();
       $('hold').classList.add('hidden'); $('stage').classList.remove('hidden');
       show('reading');
       break;
     case 'card': {
-      const c = cardEl(byId(ev.card), 'big');
-      $('slot').replaceChildren(c);
+      // no transition: the card appears at once, the same way every time (law 2)
+      $('slot').replaceChildren(cardEl(byId(ev.card), 'big'));
+      if (ev.of && ev.of !== total) setProgress(ev.of, ev.i);
       $('progress').children[ev.i]?.classList.add('done');
       // report when the card actually reached the screen (two frames after insertion)
       requestAnimationFrame(() => requestAnimationFrame(() => post('/api/shown', { i: ev.i, t: performance.timeOrigin + performance.now() }).catch(() => {})));
       break;
     }
     case 'blank': $('slot').replaceChildren(); break;
-    case 'answer': {
-      readingId = ev.id;
-      const c = byId(ev.guess);
-      $('answer-card').replaceChildren(c ? cardEl(c, 'big') : document.createTextNode('I could not read you this time.'));
-      $('answer-name').textContent = c ? c.name : '';
-      $('verdict').textContent = '';
-      $('truth-ask').classList.remove('hidden');
-      $('truth-cards').replaceChildren(...config.cards.map((x) => {
-        const el = cardEl(x);
-        el.onclick = () => tell(x.id);
-        return el;
-      }));
-      $('debug-text').textContent = JSON.stringify({ ranking: ev.ranking, margin: ev.margin, bySignal: ev.bySignal, lykkenGuess: ev.lykkenGuess, voids: ev.voids, signal: ev.signal }, null, 1);
-      show('answer');
-      break;
-    }
-    case 'aborted': $('intro-msg').textContent = `Stopped: ${ev.reason}`; show('intro'); break;
-    case 'sdkError': $('hint').textContent = `SDK error ${ev.code}: ${ev.message}`; break;
+    case 'answer': renderAnswer({ ...ev, truth: null }); break;
+    case 'aborted': $('intro-msg').textContent = `Stopped: ${ev.reason}`; $('start').disabled = !config.hasKey; show('intro'); break;
+    case 'sdkError': $('hint').textContent = `The camera reader stopped (error ${ev.code}): ${ev.message}`; break;
     default: break;
   }
 }
 
-async function tell(card) {
-  try {
-    const r = await post('/api/truth', { id: readingId, card });
-    $('truth-ask').classList.add('hidden');
-    $('verdict').textContent = r.hit ? 'That is your card.' : `Missed. Your card was ${byId(card).name}, my number ${r.rankOfTruth} of 6.`;
-  } catch (e) { $('verdict').textContent = e.message; }
+function fan() {
+  const n = config.cards.length;
+  $('intro-cards').replaceChildren(...config.cards.map((c, k) => {
+    const el = cardEl(c);
+    const a = (k - (n - 1) / 2) * 7.5;
+    el.style.left = `calc(${k} * (100% - var(--w)) / ${n - 1})`;
+    el.style.transform = `rotate(${a}deg) translateY(${Math.abs(a) * 0.9}px)`;
+    return el;
+  }));
 }
 
 async function init() {
   config = await (await fetch('/api/config')).json();
-  $('intro-cards').replaceChildren(...config.cards.map((c) => cardEl(c)));
+  fan();
   $('camera').replaceChildren(...config.cameras.map((n, i) => Object.assign(document.createElement('option'), { value: i, textContent: n })));
+  if (config.cameras.length === 1) {
+    $('camera-field').classList.add('hidden');
+    $('camera-one').textContent = "I can see one camera, so I'll use it.";
+    $('camera-one').classList.remove('hidden');
+  }
   if (!config.hasKey) $('intro-msg').textContent = 'No Presage API key found: add PRESAGE_API_KEY to the .env file and restart.';
-  $('consent').onchange = () => { $('start').disabled = !$('consent').checked || !config.hasKey; };
+  // the one action never looks dead: without the tick it asks for it instead
+  $('start').disabled = !config.hasKey;
+  $('consent').onchange = () => { if ($('consent').checked && config.hasKey) $('intro-msg').textContent = ''; };
   $('start').onclick = async () => {
+    if (!$('consent').checked) {
+      $('intro-msg').textContent = 'Tick the box first, so I know you agree to be read.';
+      $('consent').focus();
+      return;
+    }
     $('start').disabled = true;
     try { await post('/api/start', { cameraIndex: Number($('camera').value), player: $('player').value }); }
     catch (e) { $('intro-msg').textContent = e.message; $('start').disabled = false; }
   };
-  $('abort').onclick = () => post('/api/abort').catch(() => {});
-  $('again').onclick = () => { $('consent').checked = false; $('start').disabled = true; $('player').value = ''; show('intro'); };
+  document.querySelectorAll('[data-stop]').forEach((b) => { b.onclick = () => post('/api/abort').catch(() => {}); });
+  $('again').onclick = () => { $('consent').checked = false; $('start').disabled = !config.hasKey; $('intro-msg').textContent = ''; $('player').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
+  let resizeT = 0;
+  addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if ($('answer').classList.contains('active')) paintSheet({ animate: false }); }, 150); });
+  // a saved reading, replayed: /?reading=<id>
+  const rid = new URLSearchParams(location.search).get('reading');
+  if (rid) {
+    try {
+      const r = await (await fetch(`/api/readings/${encodeURIComponent(rid)}`)).json();
+      if (r.error) throw new Error(r.error);
+      renderAnswer(r);
+    } catch (e) { $('intro-msg').textContent = e.message; }
+  }
   const es = new EventSource('/api/events');
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
 }
-init();
+document.fonts.ready.then(init);
