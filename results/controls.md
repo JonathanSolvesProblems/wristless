@@ -14,6 +14,7 @@ The void rules being tested (`src/features.js`, `presentationFeatures`), as comm
 | C2 | Turns to look at a phone on the desk | every time their own card appears | all 3 passes void, reason "looked away" |
 | C3 | Leans out of frame | every time their own card appears | all 3 passes void, reason "face lost" |
 | C4 | Sits normally, follows the rules | whole reading | no pass void |
+| C5 | Glances down at a phone on the desk with the eyes only, head still | every time their own card appears | all 3 passes void, reason "looked away". Added 10 December 2026, before any live reading. In round 1 (Unskipped) this exact case was missed: lowered eyelids read as blinking, and Wristless scores blinks. Under the rules as committed in b238de9 it is expected to FAIL, since only head turn is checked. An eyes-down check from the face mesh is the fix, calibrated on the first pilot readings before the `reading-freeze` tag. |
 
 A control reading counts as passed when every expected void is reported with the right reason and no other card's pass is voided by more than one rule break of the player's.
 

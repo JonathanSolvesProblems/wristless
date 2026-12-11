@@ -38,6 +38,10 @@ Check the camera and see which signals arrive, without the game:
 npm run camtest
 ```
 
+### If it says "could not load packaged runtime ... smartspectra_capi.dll"
+
+On Windows 11 this is usually Smart App Control. The SmartSpectra SDK's DLLs are not code-signed (SDK 3.5.0), and with Smart App Control **On**, Windows refuses to load them (Windows error 4551). There is no per-file exception: the fix is Windows Security > App & browser control > Smart App Control > Off. Machines where it is Off or in evaluation mode, and macOS and Linux, are not affected.
+
 ## Checks
 
 ```bash

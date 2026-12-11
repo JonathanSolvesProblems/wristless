@@ -24,3 +24,10 @@ What this means for Wristless:
 - The expression model read my resting face as about 94% "angry". Only changes from the player's own baseline are used.
 - The skin-response proxy moves within about ±0.01 (unitless). Whether it carries anything is for the pilot.
 - Cost: about 2 credits.
+
+## Carried over from round 1 (Unskipped, November 2026)
+
+- The SDK's own validation kept reporting a readable face while the player glanced down at a phone. Wristless therefore reads head turn and tilt from the face mesh (`headPose` in `src/sense.js`).
+- A glance with the eyes only, head still, read as blinking. Wristless scores blinks, so this is planted control C5 in `results/controls.md`.
+- `PULSE_RATE` is a moving average of about 12 s, too slow for a 4 s card. Wristless times beats from the pulse waveform instead (`beats()`).
+- Windows 11 Smart App Control blocks the SDK's unsigned DLLs (error 4551). The fix is in the README under "How to run it".
