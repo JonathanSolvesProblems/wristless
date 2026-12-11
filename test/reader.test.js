@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { beats, lineLength } from '../src/features.js';
+import { beats, lineLength, eyesDownMs } from '../src/features.js';
+import { eyeOpen } from '../src/sense.js';
 import { read } from '../src/reader.js';
 import { CARDS } from '../src/protocol.js';
 import { synth } from '../tools/synth.js';
@@ -65,4 +66,40 @@ test('a pass where the player talked is void and does not count', () => {
   for (const s of d.samples) if (s.ch === 'talk' && s.t >= o && s.t <= o + 8000) s.on = true;
   const r = read(d);
   assert.ok(r.voids.some((v) => v.card === 'QH' && v.why.includes('talking')));
+});
+
+test('eye opening is read from the face mesh, iris position only when the iris points exist', () => {
+  const pts = Array.from({ length: 478 }, () => ({ x: 0, y: 0 }));
+  const eye = (p1, p2, p3, p4, p5, p6, up, lo, iris, dx) => {
+    pts[p1] = { x: dx, y: 0 }; pts[p4] = { x: dx + 10, y: 0 };
+    pts[p2] = { x: dx + 3, y: -1.5 }; pts[p6] = { x: dx + 3, y: 1.5 };
+    pts[p3] = { x: dx + 7, y: -1.5 }; pts[p5] = { x: dx + 7, y: 1.5 };
+    pts[up] = { x: dx + 5, y: -1.5 }; pts[lo] = { x: dx + 5, y: 1.5 }; pts[iris] = { x: dx + 5, y: 0.75 };
+  };
+  eye(33, 160, 158, 133, 153, 144, 159, 145, 468, 0);
+  eye(362, 385, 387, 263, 373, 380, 386, 374, 473, 40);
+  assert.deepEqual(eyeOpen(pts), { ear: 0.3, iy: 0.75 });
+  assert.deepEqual(eyeOpen(pts.slice(0, 468)), { ear: 0.3 });
+  assert.equal(eyeOpen(pts.slice(0, 300)), null);
+});
+
+test('a glance down with the eyes only, head still, voids the pass (planted control C5)', () => {
+  const d = synth({ truth: '7D', seed: 9 });
+  const o = d.presentations.find((p) => p.card === 'QH' && p.series === 2).shownAt;
+  for (const s of d.samples) if (s.ch === 'head' && s.t >= o + 500 && s.t <= o + 3000) s.ear = 0.16;
+  const r = read(d);
+  assert.ok(r.voids.some((v) => v.card === 'QH' && v.why.includes('looked away')));
+});
+
+test('ordinary blinks never void a pass', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const r = read(synth({ truth: '4C', seed }));
+    assert.equal(r.voids.filter((v) => v.why.includes('looked away')).length, 0, `seed ${seed}`);
+  }
+});
+
+test('eyes-down time counts only runs longer than a blink', () => {
+  const head = Array.from({ length: 120 }, (_, i) => ({ t: i * 33, ear: (i >= 10 && i < 15) || (i >= 60 && i < 90) ? 0.1 : 0.3 }));
+  const ms = eyesDownMs(head, 0.21);
+  assert.ok(ms > 900 && ms < 1000, `got ${ms}`);
 });

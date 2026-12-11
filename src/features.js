@@ -23,6 +23,25 @@ export const WINDOWS = {
   look: [0, 4000],
 };
 
+// Eyes down with the head still (planted control C5): the lids sit below `ratio` of the
+// player's own median eye opening in runs of at least `minRunMs`, adding up to more
+// than `frac` of the time the card is up. Runs that short are blinks and do not count.
+// Provisional: set before any live reading, re-checked on the pilot readings before
+// the reading-freeze tag (results/controls.md).
+export const EYES_DOWN = { ratio: 0.7, minRunMs: 600, frac: 0.4 };
+
+/** Total ms inside runs of samples whose eye opening stays under `bar` for minRunMs or more. */
+export function eyesDownMs(head, bar, minRunMs = EYES_DOWN.minRunMs) {
+  let total = 0, start = null, last = null;
+  const close = () => { if (start != null && last - start >= minRunMs) total += last - start; start = null; };
+  for (const s of head) {
+    if (s.ear == null) continue;
+    if (s.ear < bar) { if (start == null) start = s.t; last = s.t; } else close();
+  }
+  close();
+  return total;
+}
+
 export function inWindow(arr, t0, a, b) {
   const lo = t0 + a, hi = t0 + b;
   return arr.filter((s) => s.t >= lo && s.t <= hi);
@@ -149,9 +168,12 @@ export function presentationFeatures(by, t0, ctx) {
   if (talkFrac > 0.3) notes.push('talking');
   const hd = inWindow(by.head, t0, ...W.look);
   if (ctx.rates.head > 0 && hd.length < 0.4 * ((W.look[1] - W.look[0]) / 1000) * ctx.rates.head) notes.push('face lost');
-  else if (hd.length && ctx.headRef) {
-    const away = hd.filter((s) => Math.abs(s.yaw - ctx.headRef.yaw) > 0.12 || Math.abs(s.pitch - ctx.headRef.pitch) > 0.12).length / hd.length;
-    if (away > 0.4) notes.push('looked away');
+  else if (hd.length) {
+    const away = ctx.headRef
+      ? hd.filter((s) => Math.abs(s.yaw - ctx.headRef.yaw) > 0.12 || Math.abs(s.pitch - ctx.headRef.pitch) > 0.12).length / hd.length
+      : 0;
+    const down = ctx.earRef ? eyesDownMs(hd, ctx.earRef * EYES_DOWN.ratio) / (W.look[1] - W.look[0]) : 0;
+    if (away > 0.4 || down > EYES_DOWN.frac) notes.push('looked away');
   }
   return { values, valid: notes.length === 0, why: notes };
 }
@@ -161,7 +183,8 @@ export function readingContext(by) {
   const r = rates(by);
   const yaw = median(by.head.map((s) => s.yaw));
   const pitch = median(by.head.map((s) => s.pitch));
-  return { beats: beats(by.ap), rates: r, headRef: yaw == null ? null : { yaw, pitch } };
+  const earRef = median(by.head.filter((s) => s.ear != null).map((s) => s.ear));
+  return { beats: beats(by.ap), rates: r, headRef: yaw == null ? null : { yaw, pitch }, earRef };
 }
 
 export const FEATURE_KEYS = ['chestSuppression', 'bellySuppression', 'heartSlowing', 'skinRise', 'blinkHold', 'faceFlicker'];

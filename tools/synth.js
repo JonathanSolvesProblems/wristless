@@ -29,7 +29,7 @@ export function synth({ truth, seed = 1, effect = 1, noise = 0.15, start = 1_700
   };
   // irregular: a pulse wave with its systolic peak and dicrotic notch, not a sine
   const ppg = (ph) => { const x = (ph / (2 * Math.PI)) % 1; return Math.exp(-(((x - 0.16) / 0.075) ** 2)) + 0.38 * Math.exp(-(((x - 0.46) / 0.1) ** 2)) - 0.5; };
-  let beatAmp = 1, lastBeat = 0;
+  let beatAmp = 1, lastBeat = 0, blinkLeft = 0;
   const samples = [];
   let phaseHeart = 0, phaseBreath = 0, eda = 0;
   let wRate = 0, wAmp = 0, wHr = 0, wEda = 0, sigh = 0, lastSigh = start;
@@ -63,9 +63,13 @@ export function synth({ truth, seed = 1, effect = 1, noise = 0.15, start = 1_700
     samples.push({ ch: 'chest', t, v: amp * brV + noise * 0.05 * gauss(), stable: true });
     samples.push({ ch: 'belly', t, v: amp * 0.8 * Math.sin(phaseBreath + 0.3) + noise * 0.05 * gauss(), stable: true });
     samples.push({ ch: 'eda', t, v: eda, stable: true });
-    samples.push({ ch: 'head', t, yaw: 0.5 + 0.01 * gauss(), pitch: 0.45 + 0.01 * gauss(), size: 80 });
+    // a blink shuts the lids for about 150 ms (5 frames), and the eye opening dips with it
+    if (blinkLeft === 0 && rand() < 0.01) blinkLeft = 5;
+    const blinking = blinkLeft > 0;
+    if (blinkLeft > 0) blinkLeft--;
+    samples.push({ ch: 'head', t, yaw: 0.5 + 0.01 * gauss(), pitch: 0.45 + 0.01 * gauss(), size: 80, ear: blinking ? 0.06 : 0.3 + 0.008 * gauss() });
     samples.push({ ch: 'talk', t, on: false });
-    samples.push({ ch: 'blink', t, on: rand() < 0.01 });
+    samples.push({ ch: 'blink', t, on: blinking });
     samples.push({ ch: 'expr', t, scores: { neutral: 90, happy: 3 + 2 * rand(), surprise: 2 + 2 * rand(), fear: 1 } });
   }
   return { samples, presentations: onsets, cards: CARDS.map((c) => c.id) };
