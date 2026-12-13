@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UI = path.join(ROOT, 'ui');
-const LIB = path.join(ROOT, process.env.LIBRARY_DIR ?? 'library');
-const OUT = path.join(ROOT, process.env.SITE_DIR ?? 'site');
+const LIB = path.resolve(ROOT, process.env.LIBRARY_DIR ?? 'library');
+const OUT = path.resolve(ROOT, process.env.SITE_DIR ?? 'site');
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.cpSync(UI, OUT, { recursive: true });

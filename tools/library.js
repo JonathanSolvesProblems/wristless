@@ -1,29 +1,31 @@
 // The public library: readings their players chose to share, and the check that re-scores them.
 //
 //   node tools/library.js          copy every shared reading from tmp/sessions into library/
+//   node tools/library.js --prune  the same, and remove library entries with no reading left here
 //   node tools/library.js check    re-score every reading in library/ and compare (npm run check)
 //
 // A reading goes in only if its player said yes after the reveal (the share question), told
 // their card first, and it was not a rehearsal. Each one becomes two files:
 //   library/<id>.json            what the page shows: the sheet, my answer, the card they wrote
 //   library/data/<id>.json.gz    the samples and card times, so anyone can score it again
-// Times count from the start of the reading; the date stays, the time of day does not. A first
-// name goes only if the player ticked that too. Taking a reading back before the next export
-// removes it here.
+// Times count from the start of the reading; the date stays (this laptop's own calendar day),
+// the time of day does not. Each reading is filed under a random id drawn when it was first
+// shared, never under its own id, which is its start time. A first name goes only if the
+// player ticked that too. Taking a reading back before the next export removes it here.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { publicView, libraryId, packSamples, unpackSamples, relativePresentations } from '../src/public.js';
+import { publicView, packSamples, unpackSamples, relativePresentations } from '../src/public.js';
 import { read } from '../src/reader.js';
 import { FEATURE_KEYS } from '../src/features.js';
 import { CARDS, BUFFER, TIMING } from '../src/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LIB = path.join(ROOT, process.env.LIBRARY_DIR ?? 'library');
+const LIB = path.resolve(ROOT, process.env.LIBRARY_DIR ?? 'library');
 const DATA = path.join(LIB, 'data');
-const SRC = path.join(ROOT, process.env.READINGS_DIR ?? 'tmp/sessions');
+const SRC = path.resolve(ROOT, process.env.READINGS_DIR ?? 'tmp/sessions');
 
 // When the scoring was frozen (git tag reading-freeze). Readings before it are the pilot:
 // re-scoring them with later code may differ, and that is reported, not failed.
@@ -31,11 +33,17 @@ function freezeTime() {
   try { return Number(execFileSync('git', ['log', '-1', '--format=%ct', 'reading-freeze'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()) * 1000 || null; } catch { return null; }
 }
 
+// Anything that looks like a clock time from 2020 on: epoch seconds, milliseconds or
+// microseconds as a whole number (not the decimals of a small one), or an ISO time of day in
+// either form ("T14:07:31", or "T14-07-31" as reading ids have it). A bare date is fine.
+const CLOCK = /(?<![\d.])1[6-9]\d{8}(?:\d{3}){0,2}(?!\d)|T\d{2}[:-]\d{2}[:-]\d{2}/;
 function noClockTimes(obj, where) {
-  // epoch milliseconds from 2020 on, as a whole number (not the decimals of a small one)
-  const bad = JSON.stringify(obj).match(/(?<![\d.])1[6-9]\d{11}(?!\d)/);
+  const bad = JSON.stringify(obj).match(CLOCK);
   if (bad) throw new Error(`${where} still holds a clock time (${bad[0]}); refusing to publish it.`);
 }
+
+// the calendar day on this laptop, not in UTC: an evening reading in Ontario is still that day
+const localDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function exportLibrary() {
   if (!fs.existsSync(SRC)) { console.log(`No readings in ${path.relative(ROOT, SRC)} yet.`); return; }
@@ -43,17 +51,18 @@ function exportLibrary() {
   const frozenAt = freezeTime();
   const sessions = fs.readdirSync(SRC).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(SRC, f), 'utf8')));
   let added = 0, removed = 0;
+  const known = new Set();
+  const filesOf = (pid) => [path.join(LIB, `${pid}.json`), path.join(DATA, `${pid}.json.gz`)];
+  const drop = (pid) => { for (const f of filesOf(pid)) if (fs.existsSync(f)) { fs.rmSync(f); removed += f.endsWith('.json') ? 1 : 0; } };
   for (const s of sessions) {
-    const pid = libraryId(s.id);
-    const files = [path.join(LIB, `${pid}.json`), path.join(DATA, `${pid}.json.gz`)];
+    const pid = s.libraryId; // drawn when the player first said yes, kept if they take it back
+    if (!pid) continue; // never shared
+    known.add(pid);
     const ok = s.share && s.truth && s.answer && !s.simulated && Array.isArray(s.samples);
-    if (!ok) {
-      // taken back (or never given): make sure it is not in the library
-      for (const f of files) if (fs.existsSync(f)) { fs.rmSync(f); removed += f.endsWith('.json') ? 1 : 0; }
-      continue;
-    }
+    if (!ok) { drop(pid); continue; } // taken back: make sure it is not in the library
+    const files = filesOf(pid);
     const t0 = s.startedAt;
-    const view = { ...publicView(s, { library: true }), date: new Date(t0).toISOString().slice(0, 10), sdk: s.sdk, frozen: frozenAt ? t0 > frozenAt : false };
+    const view = { ...publicView(s, { library: true }), date: localDate(t0), sdk: s.sdk, frozen: frozenAt ? t0 > frozenAt : false };
     delete view.shared; delete view.simulated;
     const data = {
       id: pid, sdk: s.sdk, cards: s.cards, timing: s.timing, frozen: view.frozen,
@@ -68,6 +77,13 @@ function exportLibrary() {
     if (!fs.existsSync(files[0])) added++;
     fs.writeFileSync(files[0], JSON.stringify(view));
     fs.writeFileSync(files[1], zlib.gzipSync(JSON.stringify(data), { level: 9 }));
+  }
+  // A library entry whose reading is no longer in tmp/sessions cannot be taken back from the
+  // reveal any more. Say so, and remove it only when asked.
+  const orphans = listLibrary().map((f) => f.slice(0, 10)).filter((pid) => !known.has(pid));
+  for (const pid of orphans) {
+    if (process.argv.includes('--prune')) drop(pid);
+    else console.log(`Kept library/${pid}.json, but no reading in ${path.relative(ROOT, SRC)} has that id, so its player cannot take it back from here. Run with --prune to remove it.`);
   }
   writeIndex();
   console.log(`Library: ${added} added, ${removed} taken out, ${listLibrary().length} in all. Commit library/ to publish them.`);

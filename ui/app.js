@@ -524,7 +524,7 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   $('answer-card').replaceChildren(...(c ? [cardEl(c, 'big deal')] : []));
   // "of Hearts" stays together, so a narrow line breaks after the rank
   $('answer-lead').classList.toggle('hidden', !c);
-  $('answer-name').textContent = c ? c.name.replace(/ (\S+)$/, ' $1') : "I couldn't read you this time";
+  $('answer-name').textContent = c ? c.name.replace(/ (\S+)$/, ' $1') : LIBRARY ? "I couldn't read them this time" : "I couldn't read you this time";
   const tell = sheet?.tell;
   $('tell').textContent = tell ? third(`At ${tell.clock}, ${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}`) : '';
   $('moment').setAttribute('aria-label', tell ? third(`The seventeen seconds around that moment, enlarged from the sheet: your breathing, heart rate and skin response before and after the ${c.name} came up.`) : '');
@@ -673,8 +673,10 @@ function onEvent(ev) {
       $('slot').replaceChildren(cardEl(byId(ev.card), 'big'));
       if (ev.of && ev.of !== total) setProgress(ev.of, ev.i);
       $('progress').children[ev.i]?.classList.add('done');
-      // report when the card actually reached the screen (two frames after insertion)
-      requestAnimationFrame(() => requestAnimationFrame(() => post('/api/shown', { i: ev.i, t: performance.timeOrigin + performance.now() }).catch(() => {})));
+      // report when the card actually reached the screen (two frames after insertion), on the
+      // wall clock the server also reads: the page's own performance clock drifts from it after
+      // the laptop sleeps
+      requestAnimationFrame(() => requestAnimationFrame(() => post('/api/shown', { i: ev.i, t: Date.now() }).catch(() => {})));
       break;
     }
     case 'blank': $('slot').replaceChildren(); break;
@@ -747,7 +749,7 @@ function showShelf() {
   const done = shelf.filter((r) => g[r.id]);
   const next = shelf.find((r) => !g[r.id]) ?? shelf[0];
   $('next-sheet').classList.toggle('hidden', !shelf.length);
-  $('next-sheet').textContent = !done.length ? 'Read the first sheet' : done.length < shelf.length ? 'Read the next sheet' : 'Read the first sheet again';
+  $('next-sheet').textContent = !done.length ? 'Read the first sheet' : done.length < shelf.length ? 'Read the next sheet' : 'Look at the first sheet again';
   $('next-sheet').onclick = () => next && openGuess(next.id);
   const you = done.filter((r) => g[r.id].you === g[r.id].truth).length, me = done.filter((r) => g[r.id].me === g[r.id].truth).length;
   $('tally').textContent = done.length ? `So far you named ${you} of ${done.length}. I named ${me} of ${done.length}.` : '';
@@ -755,6 +757,9 @@ function showShelf() {
 
 async function openGuess(id) {
   try { current = await loadReading(id); } catch (e) { $('tally').textContent = e.message; return; }
+  // a sheet already guessed opens on the answer: the first guess is the one that counts
+  const before = guesses()[id];
+  if (before) { history.replaceState(null, '', `?reading=${encodeURIComponent(id)}`); renderAnswer({ ...current, visitor: before.you }); return; }
   $('guess-title').textContent = `Which card did ${current.player || 'they'} write?`;
   $('guess-cards').replaceChildren(...config.cards.map((x) => {
     const el = cardEl(x, 'small', 'button');
@@ -769,9 +774,9 @@ async function openGuess(id) {
 
 function guessCard(card) {
   const g = guesses();
-  g[current.id] = { you: card, me: current.guess, truth: current.truth };
+  g[current.id] ??= { you: card, me: current.guess, truth: current.truth };
   try { sessionStorage.setItem(GUESSES, JSON.stringify(g)); } catch { /* private window: the tally just resets */ }
-  renderAnswer({ ...current, visitor: card });
+  renderAnswer({ ...current, visitor: g[current.id].you });
 }
 
 function backToShelf() {
@@ -812,6 +817,8 @@ async function init() {
   config = await (await fetch('/api/config')).json();
   if (config.simulated) rehearsal();
   fan();
+  // filming for the demo video (npm run start:broll) catches the camera picture too: say so
+  if (config.filming) $('consent').nextElementSibling.textContent = "I agree to be read, and filmed. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop. This time the screen is also being filmed for a video, camera picture included, and the film is saved on this laptop. The reading's numbers are saved on this laptop too.";
   $('camera').replaceChildren(...config.cameras.map((n, i) => Object.assign(document.createElement('option'), { value: i, textContent: n })));
   if (config.cameras.length === 1) {
     $('camera-field').classList.add('hidden');

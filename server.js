@@ -14,7 +14,7 @@ import { CARDS, BUFFER, TIMING, makeSchedule } from './src/protocol.js';
 import { read } from './src/reader.js';
 import { buildSheet } from './src/sheet.js';
 import { startSimulated, parseDrops } from './src/simulate.js';
-import { publicView } from './src/public.js';
+import { publicView, newLibraryId } from './src/public.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
@@ -34,11 +34,14 @@ if (SIM?.truth && !CARDS.some((c) => c.id === SIM.truth)) throw new Error(`SIM_T
 const cameras = () => (SIMULATE ? [{ id: -1, name: 'Simulated sensor' }] : listCameras());
 
 // BROLL=1 (`npm run start:broll`) films the screen during each reading into broll/<id>.mp4,
-// from the start through the reveal, for the demo video. The file stays on this laptop
-// (broll/ is not in git). It uses the graphics card's encoder so the reading keeps its frame rate.
+// from the start through the reveal, for the demo video. That includes the camera picture on
+// the settle screen, so the page tells the player before they agree (config.filming). The file
+// stays on this laptop (broll/ is not in git). Windows only (gdigrab); it uses the NVIDIA
+// encoder so the reading keeps its frame rate, or BROLL_CODEC=libx264 on other graphics cards.
 const BROLL = process.env.BROLL === '1' || process.argv.includes('--broll');
 const BROLL_DIR = path.join(ROOT, 'broll');
-const brolls = new Map();
+const brolls = new Map(); // reading id -> the film of it, until its stop is due
+const films = new Set(); // every ffmpeg still writing a file, stopped or not
 function startBroll(id) {
   fs.mkdirSync(BROLL_DIR, { recursive: true });
   const file = path.join(BROLL_DIR, `${id}.mp4`);
@@ -46,12 +49,24 @@ function startBroll(id) {
   const p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-i', 'desktop',
     '-c:v', codec, ...(codec === 'h264_nvenc' ? ['-preset', 'p5', '-cq', '21'] : ['-preset', 'veryfast', '-crf', '20']), '-pix_fmt', 'yuv420p', '-t', '900', '-y', file], // never more than 15 minutes, even if this server dies
   { stdio: ['pipe', 'ignore', 'pipe'] });
-  let err = '';
+  let err = '', stopping = false;
+  films.add(p);
+  p.stdin.on('error', () => {}); // ffmpeg may close its end first
   p.stderr.on('data', (d) => { err += d; });
-  p.on('error', (e) => console.log(`B-roll: could not start ffmpeg (${e.message}).`));
-  p.on('exit', (code) => console.log(code ? `B-roll: ffmpeg stopped with code ${code}. ${err.slice(-300)}` : `B-roll saved: ${path.relative(ROOT, file)}`));
+  p.on('error', (e) => { films.delete(p); console.log(`B-roll: could not start ffmpeg (${e.message}).`); });
+  p.on('exit', (code, signal) => {
+    films.delete(p);
+    console.log(code === 0 ? `B-roll saved: ${path.relative(ROOT, file)}` : `B-roll: ffmpeg stopped (${signal ?? `code ${code}`}), ${path.relative(ROOT, file)} may not play. ${err.slice(-300)}`);
+  });
   console.log(`B-roll: filming the screen to ${path.relative(ROOT, file)}`);
-  return { stop() { if (p.exitCode != null) return; try { p.stdin.end('q'); } catch { /* already closed */ } setTimeout(() => { if (p.exitCode == null) p.kill(); }, 8000); } };
+  return {
+    stop() {
+      if (stopping || p.exitCode != null) return;
+      stopping = true;
+      p.stdin.end('q'); // ffmpeg finishes the file and exits
+      setTimeout(() => { if (p.exitCode == null) p.kill(); }, 8000).unref();
+    },
+  };
 }
 // a later call moves the stop: the reveal sets one a minute out, telling the card brings it closer
 function stopBroll(id, afterMs = 0) {
@@ -63,7 +78,7 @@ function stopBroll(id, afterMs = 0) {
 
 const clients = new Set();
 // Every event the page acts on is also written into the reading with its time, so a saved
-// reading can be replayed screen by screen (ui/replay.js). Camera frames are never kept, and
+// reading can be replayed screen by screen later. Camera frames are never kept, and
 // the 'live' lines are rebuilt from the saved samples instead of stored twice.
 const LOGGED = new Set(['settle', 'validation', 'reading', 'card', 'blank', 'hold', 'resume', 'progress']);
 const send = (obj) => {
@@ -143,7 +158,10 @@ function startReading({ cameraIndex = 0, player = '' }) {
     onError: (e) => { s.errors.push({ t: Date.now(), ...e }); send({ type: 'sdkError', ...e }); },
     onFps: (f) => { fps = f; if (s.fps.length < 2000) s.fps.push([Date.now(), f]); },
   });
-  if (BROLL) brolls.set(id, startBroll(id));
+  if (BROLL) {
+    for (const old of [...brolls.keys()]) stopBroll(old); // the last reveal's film ends before this player sits down
+    brolls.set(id, startBroll(id));
+  }
 
   // Settle: at least settleMs, then until the signals have flowed cleanly for SETTLE_CLEAN_MS.
   const settleUntil = Date.now() + TIMING.settleMs;
@@ -283,7 +301,8 @@ function setShare(id, { share, withName }) {
   const s = JSON.parse(fs.readFileSync(f, 'utf8'));
   if (s.simulated) throw new Error('A rehearsal stays out of the library: its signals are made up.');
   if (!s.truth) throw new Error('Tell me your card first, so whoever reads this can check me.');
-  s.share = share ? { at: Date.now(), withName: !!withName && !!s.player } : null;
+  if (share === true) s.libraryId ??= newLibraryId(); // kept if they take it back, so the export can remove it
+  s.share = share === true ? { at: Date.now(), withName: withName === true && !!s.player } : null;
   fs.writeFileSync(f, JSON.stringify(s));
   return { shared: !!s.share, withName: !!s.share?.withName };
 }
@@ -314,14 +333,19 @@ const server = http.createServer(async (req, res) => {
       req.on('close', () => clients.delete(res));
       return;
     }
-    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, busy: !!session });
+    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, filming: BROLL, busy: !!session });
     if (req.method === 'POST' && url.pathname === '/api/start') { const b = await body(req); const s = startReading(b); return json(res, 200, { id: s.id }); }
     if (req.method === 'POST' && url.pathname === '/api/shown') {
       const b = await body(req);
       const p = session?.presentations?.[b.i];
       // First report wins, and only if it is plausible: a second open tab, or a tab that
-      // was in the background, reports late and would move the card's onset.
-      if (p && !Number.isFinite(p.shownAt) && Number.isFinite(b.t) && b.t >= p.sentAt - 50 && b.t <= p.sentAt + SHOWN_LATE_MS) p.shownAt = b.t;
+      // was in the background, reports late and would move the card's onset. The page stamps
+      // it with Date.now(), the same clock as mine. A refused report keeps the send time.
+      if (p && !Number.isFinite(p.shownAt) && Number.isFinite(b.t)) {
+        const after = b.t - p.sentAt;
+        if (after >= -50 && after <= SHOWN_LATE_MS) p.shownAt = b.t;
+        else if (!p.shownRefused) { p.shownRefused = Math.round(after); console.log(`Card ${b.i + 1}: the page said it showed ${Math.round(after)} ms after I sent it, so I kept the send time.`); }
+      }
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/abort') { await stopSession('stopped by player'); return json(res, 200, { ok: true }); }
@@ -352,9 +376,15 @@ server.listen(PORT, '127.0.0.1', () => {
   }
 });
 
+let closing = false;
 process.on('SIGINT', async () => {
+  if (closing) process.exit(0); // a second Ctrl+C: stop now
+  closing = true;
   await stopSession('server stopped');
-  const filming = brolls.size;
   for (const b of brolls.values()) { clearTimeout(b.timer); b.stop(); }
-  setTimeout(() => process.exit(0), filming ? 2000 : 0); // let ffmpeg close its file
+  brolls.clear();
+  // let every ffmpeg close its file, including one whose stop was already under way
+  const until = Date.now() + 9000;
+  while (films.size && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  process.exit(0);
 });
