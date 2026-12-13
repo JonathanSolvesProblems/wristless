@@ -34,7 +34,7 @@ test('packed samples come back the same, every field, counted from the start to 
 // Readings with no real reaction, card times with fractions of a millisecond and sample times
 // to the microsecond, as the page and the SDK give them. These three seeds re-scored to a
 // different ranking (98: a different card) when times were kept to 0.01 ms and onsets to the
-// whole millisecond. A sweep over more seeds: node tmp/pack-calibrate.mjs (0 of 120 now).
+// whole millisecond. A sweep over more seeds: node tools/pack-sweep.js (0 of 120 now).
 test('a reading scored from its packed copy names the same card, ranking and all', () => {
   for (const seed of [3, 12, 39, 98]) {
     const s = synth({ truth: '7D', seed, effect: seed === 3 ? 1 : 0, irregular: seed !== 3 });
