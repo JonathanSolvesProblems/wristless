@@ -115,6 +115,17 @@ A reading leaves the laptop only if its player says yes after the reveal, once t
 
 The server listens on 127.0.0.1 only and answers only its own page: a request from another website, or one that is not JSON, is refused, so no other page can start the camera.
 
+## Sources
+
+Every quote and number in the app, the post and the video, with where it was read, is in [`post/sources.md`](post/sources.md). The ones the video says out loud:
+
+- J. Randall Brown found hidden objects by holding a spectator's wrist, first on 5 August 1873: [Wikipedia, J. Randall Brown](https://en.wikipedia.org/wiki/J._Randall_Brown), citing Nadis (2005) and Jay (1986).
+- Carl Ludwig's kymograph, the first recording drum, 1847: Khilnani, Thaddanee & Khilnani, [*Indian Journal of Pharmacology*, 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3847267/); [Wikipedia, Carl Ludwig](https://en.wikipedia.org/wiki/Carl_Ludwig).
+- The Concealed Information Test, 1959: Lykken, *Journal of Applied Psychology*, 43(6), 1959, [doi:10.1037/h0046060](https://doi.org/10.1037/h0046060).
+- It detects recognition, not lies: Meijer et al., "Memory detection with the Concealed Information Test", [*Psychophysiology*, 2014](https://pubmed.ncbi.nlm.nih.gov/24916920/).
+- Ten SmartSpectra metric types in one reading: `READING_METRICS` in [`src/sense.js`](src/sense.js).
+- The SDK computes on the laptop: [SmartSpectra docs](https://smartspectra.presagetech.com/llms.txt), "All metric computation runs on-device inside the SDK".
+
 ## License
 
 The code is MIT. The typeface is Besley by the Besley Project Authors, under the SIL Open Font License 1.1 (`ui/fonts/OFL.txt`). The engravings are from É.-J. Marey, *La méthode graphique* (1878), public domain, and of Ludwig's kymograph, Wellcome Collection, CC BY 4.0.

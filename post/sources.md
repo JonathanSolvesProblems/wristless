@@ -47,6 +47,11 @@ Every quote and number Wristless's post, video and app use, with where it was re
 - Stuart Nolan, "The materiality of thought, or how to read minds for fun and profit", Library of Congress blog, 19 May 2023. https://blogs.loc.gov/kluge/2023/05/the-materiality-of-thought-or-how-to-read-minds-for-fun-and-profit/
 - The pulse as the tell has an old precedent: Plutarch, *Demetrius* 38 (Loeb, 1920, LacusCurtius): "when any one else came in, Antiochus showed no change; but whenever Stratonicé came ... irregular palpitations of the heart."
 
+## The recording drum
+
+- Khilnani, Thaddanee & Khilnani, "The smoked drum", *Indian Journal of Pharmacology*, 45(6), 643–645, 2013. https://pmc.ncbi.nlm.nih.gov/articles/PMC3847267/ : "Mechanical kymograph was invented by German physiologist Carl Ludwig (1816-1895) in 1847."
+- Carl Ludwig, Wikipedia (text of the 1911 Encyclopaedia Britannica): the kymograph "afforded the first instance of the use of the graphic method in physiological inquiries." https://en.wikipedia.org/wiki/Carl_Ludwig
+
 ## The SDK
 
 - SmartSpectra Node.js metrics and data types: https://smartspectra.presagetech.com/docs/nodejs/metrics.md , https://smartspectra.presagetech.com/docs/data-types.md (pulse rate as a 12-second average; arterial pressure trace "uncalibrated, unitless"; breathing upper and lower traces; EDA proxy needs "over 35 seconds"; 478 face landmarks; eight expressions).
