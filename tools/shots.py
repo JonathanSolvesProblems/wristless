@@ -13,7 +13,7 @@ contact.png.
 """
 import base64, json, shutil, sys, time, urllib.request
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1].rstrip('/') + '/'
@@ -30,6 +30,11 @@ def frame_event():
     # the younger woman on the right, head centred where the framing guide expects it
     x0, y0, cw = int(W * 0.5445), int(H * 0.153), int(W * 0.3125)
     crop = im.crop((x0, y0, x0 + cw, y0 + int(cw * 9 / 16)))
+    # a second sitter leans in at the right edge of the painting: carry the last clear column
+    # across, softened, so the guide frames one person, as the camera will
+    edge = int(crop.width * 0.63)
+    col = crop.crop((edge - 6, 0, edge, crop.height)).resize((crop.width - edge, crop.height)).filter(ImageFilter.GaussianBlur(5))
+    crop.paste(col, (edge, 0))
     crop = crop.resize((192, 108)).transpose(Image.FLIP_LEFT_RIGHT)  # the page mirrors it back
     return {'type': 'frame', 'w': 192, 'h': 108, 'rgb': base64.b64encode(crop.tobytes()).decode()}
 
@@ -48,6 +53,7 @@ STATES = {
     'reading': EV['reading'],
     'hold': EV['hold'] + [FRAME],
     'answer': EV['answer'],
+    'confirm': EV['answer'],
     'truth': EV['answer'],
 }
 
@@ -58,7 +64,7 @@ with sync_playwright() as p:
         for (w, h, tag) in ((1280, 720, 'desk'), (390, 844, 'phone')):
             for name, events in STATES.items():
                 if ONLY and name not in ONLY: continue
-                ctx = browser.new_context(viewport={'width': w, 'height': h}, color_scheme=theme, reduced_motion='reduce' if name == 'truth' else 'no-preference')
+                ctx = browser.new_context(viewport={'width': w, 'height': h}, color_scheme=theme, reduced_motion='reduce' if name in ('confirm', 'truth') else 'no-preference')
                 page = ctx.new_page()
                 page.goto(BASE + '?design=1')
                 page.wait_for_timeout(700)  # EventSource connects
@@ -68,13 +74,16 @@ with sync_playwright() as p:
                     for e in EV.get('settleTail', []):  # live samples keep arriving, as from the server
                         emit(e); time.sleep(0.25)
                 else:
-                    page.wait_for_timeout(2600 if name in ('answer', 'truth') else 900)
-                if name == 'truth':
+                    page.wait_for_timeout(3200 if name in ('answer', 'confirm', 'truth') else 900)
+                if name in ('confirm', 'truth'):
                     reset_reading()
-                    page.click('#truth-cards [data-id="QH"]')
+                    page.click('#truth-cards [data-id="QH"]')  # a tap only picks the card
+                    page.wait_for_timeout(300)
+                if name == 'truth':
+                    page.click('#truth-yes')
                     page.wait_for_timeout(1200)
                 f = OUT / f'{name}-{tag}-{theme}.png'
-                page.screenshot(path=str(f), full_page=name in ('intro', 'answer', 'truth'))
+                page.screenshot(path=str(f), full_page=name in ('intro', 'answer', 'confirm', 'truth'))
                 shots.append((f'{name} {tag} {theme}', f))
                 ctx.close()
     browser.close()
@@ -82,7 +91,7 @@ reset_reading()
 
 # contact sheet: each shot scaled to a fixed width, cropped to a fixed height
 CW, CH = 400, 420
-cols = 6
+cols = 7
 rows = (len(shots) + cols - 1) // cols
 sheet = Image.new('RGB', (cols * CW, rows * (CH + 22)), 'white')
 d = ImageDraw.Draw(sheet)

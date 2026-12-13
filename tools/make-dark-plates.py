@@ -14,6 +14,7 @@ from scipy import ndimage
 
 LINE = np.array([232, 222, 200])  # a little under the text glaze, so plates sit behind type
 PAPER_L, INK_L = 234.6, 26.4      # luminance of the plates' paper and ink
+INK_RGB = np.array([29, 26, 22])  # lamp black, for a light plate printed with no paper
 
 for name in ('fig109', 'fig114', 'kymograph'):
     im = Image.open(f'ui/plates/{name}.webp').convert('RGB')
@@ -32,4 +33,10 @@ for name in ('fig109', 'fig114', 'kymograph'):
     ink[dust] = 0
     rgba = np.dstack([np.broadcast_to(LINE, a.shape), (ink * 255)[..., None]]).round().astype(np.uint8)
     Image.fromarray(rgba, 'RGBA').save(f'ui/plates/{name}-dark.webp', quality=90, method=6)
+    # The kymograph's paper is speckled by its scan, and on the page it showed as a grey
+    # rectangle. Its light plate is printed the same way as the dark one: lamp black lines on
+    # no paper, so the page itself is the paper (law 11).
+    if name == 'kymograph':
+        ink_rgba = np.dstack([np.broadcast_to(INK_RGB, a.shape), (ink * 255)[..., None]]).round().astype(np.uint8)
+        Image.fromarray(ink_rgba, 'RGBA').save('ui/plates/kymograph-ink.webp', quality=90, method=6)
     print(name, im.size)

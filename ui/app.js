@@ -237,10 +237,12 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
     g.fillStyle = soft; g.font = `800 ${lay.narrow ? 14 : 17}px Besley`; g.textBaseline = 'middle';
     g.fillText(String(p.series), 0, top + hgt / 2);
     // paper rules
-    g.fillStyle = faint; g.fillRect(lay.L, top, cssW - lay.L - lay.R, 1); g.fillRect(lay.L, bot, cssW - lay.L - lay.R, 1);
+    // each strip is cut where its pass ended, so a shorter pass is a shorter strip, not missing ink
+    const end = Math.round(xOf(p.dur));
+    g.fillStyle = faint; g.fillRect(lay.L, top, end - lay.L, 1); g.fillRect(lay.L, bot, end - lay.L, 1); g.fillRect(end, top, 1, hgt + 1);
     // the tell: the breath window of that presentation, shaded and underlined in brass
     if (tell && tell.series === p.series) {
-      const a = xOf(tell.at + 1000), b = xOf(tell.at + 13000);
+      const a = xOf(tell.at), b = Math.min(xOf(tell.at + 13000), xOf(p.dur));
       g.fillStyle = tellShade; g.fillRect(a, top + 1, b - a, hgt - 1);
       g.fillStyle = brass; g.fillRect(a, bot - 2, b - a, 2);
     }
@@ -286,10 +288,11 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
   const yA = passes.length * (lay.label + lay.strip + lay.gap) + 2;
   g.fillStyle = soft; g.font = `400 ${lay.font}px Besley`; g.textBaseline = 'top';
   for (let s = 0; s * 1000 <= maxDur; s += 15) {
-    const x = xOf(s * 1000);
-    g.fillRect(x, yA - 6, 1, 4);
-    if (s % 30 === 0) g.fillText(`${s} s`, x + 2, yA);
+    const x = Math.round(xOf(s * 1000));
+    g.fillRect(x, yA - 7, 1, s % 30 === 0 ? 5 : 3);
+    if (s % 30 === 0) { g.textAlign = s ? 'center' : 'left'; g.fillText(`${s} s`, x, yA + 2); }
   }
+  g.textAlign = 'left';
   return { canvas: c, cssH };
 }
 
@@ -323,6 +326,143 @@ function paintSheet({ animate }) {
   requestAnimationFrame(step);
 }
 
+// ---------- the moment ----------
+// The seconds around the tell, enlarged from the same sheet: four before the card came up,
+// thirteen after. Each line is named where it starts. The one that gave the card away is
+// drawn heavier and ringed where it moved most, with what it did written beside it.
+const TELL_LINE = { chestSuppression: 'breath', bellySuppression: 'breath', heartSlowing: 'heart', skinRise: 'skin', blinkHold: 'blinks' };
+const TELL_NOTE = { breath: 'your breathing goes quiet', heart: 'your heart slows', skin: 'your skin response rises', blinks: 'you stop blinking' };
+
+function drawMoment(cssW, dpr, { sheet, guess }) {
+  const tell = sheet.tell, pass = sheet.passes.find((p) => p.series === tell.series);
+  const narrow = cssW < 560;
+  const H = narrow ? 200 : 208, L = narrow ? 86 : 116, R = narrow ? 10 : 16, top = 30, bot = H - 26, hgt = bot - top;
+  const t0 = tell.at - 4000, t1 = Math.min(tell.at + 13000, pass.dur);
+  const xOf = (ms) => L + ((ms - t0) / (tell.at + 13000 - t0)) * (cssW - L - R);
+  const layer = () => { const c = document.createElement('canvas'); c.width = Math.round(cssW * dpr); c.height = Math.round(H * dpr); const g = c.getContext('2d'); g.scale(dpr, dpr); return [c, g]; };
+  const [base, b] = layer(), [inkC, k] = layer(), [noteC, n] = layer();
+  const ink = cssVar('--rec-ink'), soft = cssVar('--rec-soft'), brass = cssVar('--rec-brass'), paper = cssVar('--rec'), faint = cssVar('--rec-faint');
+  const lead = TELL_LINE[tell.signal] ?? null;
+  // three bands, and between the first two a clear lane where the note is written
+  const bands = { breath: [top + 10, top + hgt * 0.33], heart: [top + hgt * 0.54, top + hgt * 0.69], skin: [top + hgt * 0.77, top + hgt * 0.92] };
+  const lane = top + hgt * 0.435;
+  const names = { breath: 'breathing', heart: 'heart rate', skin: 'skin response' };
+
+  // the paper, its rules, a tick for every second
+  b.fillStyle = paper; b.fillRect(0, 0, cssW, H);
+  b.fillStyle = faint; b.fillRect(L, top, cssW - L - R, 1); b.fillRect(L, bot, cssW - L - R, 1);
+  b.font = `400 ${narrow ? 11 : 12}px Besley`; b.textBaseline = 'top';
+  for (let s = -4; s <= 13; s++) {
+    const x = Math.round(xOf(tell.at + s * 1000));
+    b.fillStyle = soft; b.fillRect(x, bot + 1, 1, s % 5 === 0 ? 6 : 3);
+    if (s === 5 || s === 10) { b.textAlign = 'center'; b.fillText(`${s} s later`, x, bot + 10); }
+  }
+  // the card comes up: the brass line, the nib, its index and the clock
+  const card = byId(guess), x0 = Math.round(xOf(tell.at)) + 0.5;
+  b.fillStyle = brass; b.fillRect(x0 - 1, top, 2, hgt); pathNib(b, x0, top + 1, 15, brass);
+  b.textAlign = 'center'; b.font = `800 ${narrow ? 11 : 12}px Besley`; b.fillText(tell.clock, x0, bot + 10);
+  b.textAlign = 'left'; b.textBaseline = 'alphabetic'; b.font = `900 ${narrow ? 13 : 14}px Besley`;
+  const lx = x0 + 9, tw = b.measureText(card.rank).width, pipS = narrow ? 11 : 12;
+  b.fillText(card.rank, lx, top - 8);
+  b.save(); b.translate(lx + tw + 2, top - 8 - pipS * 0.88); b.scale(pipS / 100, pipS / 100); b.fill(new Path2D(PIPS[card.suit])); b.restore();
+  b.font = `400 ${narrow ? 12 : 13}px Besley`; b.fillText('comes up', lx + tw + pipS + 7, top - 8);
+  // each line named where it starts
+  b.fillStyle = soft; b.font = `400 ${narrow ? 10.5 : 13}px Besley`; b.textBaseline = 'middle'; // 'skin response' is 70 px wide at 10.5
+  for (const [key, [y1, y2]] of Object.entries(bands)) {
+    if (key === 'skin' && !pass.skin) continue;
+    const label = names[key], y = (y1 + y2) / 2;
+    b.textAlign = 'right'; b.fillStyle = key === lead ? ink : soft; b.fillText(label, L - (narrow ? 8 : 12), y); b.textAlign = 'left';
+  }
+
+  // the ink
+  const hearts = sheet.passes.flatMap((p) => p.heart.map((h) => h[1])).sort((a, c) => a - c);
+  const hLo = hearts[Math.floor(hearts.length * 0.03)] ?? 50, hHi = hearts[Math.floor(hearts.length * 0.97)] ?? 100;
+  const i0 = Math.max(0, Math.ceil(t0 / sheet.binMs)), i1 = Math.floor(t1 / sheet.binMs);
+  const yIn = ([y1, y2], v) => y2 - v * (y2 - y1);
+  const trace = (vals, band) => {
+    k.beginPath(); let pen = false;
+    for (let i = i0; i <= i1 && i < vals.length; i++) {
+      const v = vals[i]; if (v == null) { pen = false; continue; }
+      const x = xOf(i * sheet.binMs), y = yIn(band, v);
+      if (pen) k.lineTo(x, y); else { k.moveTo(x, y); pen = true; }
+    }
+    k.stroke();
+  };
+  const heavy = (key, w) => (key === lead ? w * 1.75 : w);
+  k.strokeStyle = ink; k.lineJoin = 'round'; k.lineCap = 'round';
+  k.lineWidth = heavy('breath', 1.5); trace(pass.breath, bands.breath);
+  const beats = pass.heart.filter(([t]) => t >= t0 && t <= t1);
+  const yHeart = (bpm) => yIn(bands.heart, Math.min(1, Math.max(0, (bpm - hLo) / ((hHi - hLo) || 1))));
+  k.lineWidth = heavy('heart', 1.3); k.lineCap = 'butt'; k.setLineDash([4.5, 2.5]); k.beginPath();
+  let prevT = null;
+  for (const [t, bpm] of beats) { if (prevT != null && t - prevT < 2500) k.lineTo(xOf(t), yHeart(bpm)); else k.moveTo(xOf(t), yHeart(bpm)); prevT = t; }
+  k.stroke();
+  if (pass.skin) { k.setLineDash([0.1, heavy('skin', 2.4) * 1.5]); k.lineCap = 'round'; k.lineWidth = heavy('skin', 2.4); trace(pass.skin, bands.skin); }
+  k.setLineDash([]); k.lineCap = 'butt'; k.fillStyle = ink;
+  for (const t of pass.blinks ?? []) if (t >= t0 && t <= t1) k.fillRect(xOf(t) - 0.5, bot - 7, 1.5, 6);
+
+  // where it moved most, ringed, with what it did
+  let at = null;
+  const w0 = tell.at + 1000, w1 = t1;
+  const binAt = (vals, pick) => { let best = null; for (let i = Math.ceil(w0 / sheet.binMs); i <= Math.floor(w1 / sheet.binMs) && i < vals.length; i++) if (vals[i] != null && (best == null || pick(vals[i], vals[best]))) best = i; return best; };
+  if (lead === 'skin' && pass.skin) { const i = binAt(pass.skin, (a, c) => a > c); if (i != null) at = [xOf(i * sheet.binMs), yIn(bands.skin, pass.skin[i])]; }
+  else if (lead === 'heart') { const lows = beats.filter(([t]) => t >= w0); const m = lows.sort((a, c) => a[1] - c[1])[0]; if (m) at = [xOf(m[0]), yHeart(m[1])]; }
+  else if (lead === 'breath') { const i = Math.round((tell.at + 6500) / sheet.binMs); if (pass.breath[i] != null) at = [xOf(i * sheet.binMs), yIn(bands.breath, pass.breath[i])]; }
+  else if (lead === 'blinks') at = [xOf(tell.at + 7500), bot - 4];
+  if (at) {
+    const [px, py] = at, note = TELL_NOTE[lead];
+    n.font = `800 ${narrow ? 13 : 15}px Besley`; n.textBaseline = 'middle';
+    // the note sits in the lane, a stem dropping from it to the ring
+    const nw = n.measureText(note).width, up = lane < py;
+    const tx = Math.min(Math.max(px - 22, L + 6), cssW - R - nw - 6), ty = lane;
+    n.strokeStyle = brass; n.lineWidth = 1.6;
+    n.beginPath(); n.arc(px, py, 6.5, 0, Math.PI * 2); n.stroke();
+    n.beginPath(); n.moveTo(px, py + (up ? -6.5 : 6.5)); n.lineTo(px, ty + (up ? 11 : -11)); n.stroke();
+    n.fillStyle = ink; n.fillText(note, tx, ty);
+  }
+  return { base, ink: inkC, note: noteC, cssH: H, from: xOf(Math.max(t0, 0)), to: xOf(t1) };
+}
+
+// The pen writes the moment again, left to right at one speed (law 3), then the note lands.
+function paintMoment({ animate }) {
+  const canvas = $('moment'), fig = $('moment-fig');
+  const ok = !!(sheetState?.sheet.tell && sheetState.guess && sheetState.sheet.passes.some((p) => p.series === sheetState.sheet.tell.series));
+  canvas.classList.toggle('hidden', !ok);
+  if (!ok) return;
+  const cssW = canvas.clientWidth || fig.clientWidth;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const m = drawMoment(cssW, dpr, sheetState);
+  canvas.style.height = `${m.cssH}px`;
+  canvas.width = m.base.width; canvas.height = m.base.height;
+  const ctx = canvas.getContext('2d');
+  const all = () => { ctx.drawImage(m.base, 0, 0); ctx.drawImage(m.ink, 0, 0); ctx.drawImage(m.note, 0, 0); };
+  if (!animate || REDUCED) { all(); return; }
+  const run = ++momentRun, t0 = performance.now(), wait = 500, dur = 1900;
+  const step = (now) => {
+    if (run !== momentRun) return;
+    const p = Math.min(1, Math.max(0, (now - t0 - wait) / dur));
+    const w = Math.round((m.from + p * (m.to - m.from)) * dpr);
+    ctx.drawImage(m.base, 0, 0);
+    if (w > 0) ctx.drawImage(m.ink, 0, 0, w, canvas.height, 0, 0, w, canvas.height);
+    if (p < 1) requestAnimationFrame(step); else ctx.drawImage(m.note, 0, 0);
+  };
+  requestAnimationFrame(step);
+}
+let momentRun = 0;
+
+// The whole sheet turns on its drum and unrolls when it comes into view, not before.
+let sheetSeen = null;
+function armSheet() {
+  sheetSeen?.disconnect(); sheetSeen = null;
+  paintSheet({ animate: false });
+  if (REDUCED || !('IntersectionObserver' in window) || !sheetState) return;
+  sheetSeen = new IntersectionObserver((es) => {
+    if (!es.some((e) => e.isIntersecting)) return;
+    sheetSeen.disconnect(); sheetSeen = null; paintSheet({ animate: true });
+  }, { threshold: 0.4 });
+  sheetSeen.observe($('sheet'));
+}
+
 // ---------- the reveal ----------
 function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth }) {
   readingId = id;
@@ -334,14 +474,27 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth }) {
   $('answer-name').textContent = c ? c.name.replace(/ (\S+)$/, ' $1') : "I couldn't read you this time";
   const tell = sheet?.tell;
   $('tell').textContent = tell ? `At ${tell.clock}, ${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}` : '';
+  $('moment').setAttribute('aria-label', tell ? `The seventeen seconds around that moment, enlarged from the sheet: your breathing, heart rate and skin response before and after the ${c.name} came up.` : '');
   document.querySelector('#answer .evidence').classList.toggle('hidden', !sheetState);
   $('verdict').replaceChildren();
   $('truth-ask').classList.toggle('hidden', !!truth);
+  // The card goes in the record once and cannot be changed, so a tap only picks it: the
+  // player says yes before it is sent. A slip here would put a wrong card in the results.
+  const pick = (cardId) => {
+    for (const b of $('truth-cards').children) b.setAttribute('aria-pressed', String(b.dataset.id === cardId));
+    $('truth-cards').classList.toggle('picking', !!cardId);
+    $('truth-confirm').classList.toggle('hidden', !cardId);
+    $('truth-picked').textContent = cardId ? `The ${byId(cardId).name}. Is that what your paper says? Once you tell me, it stays in the record.` : '';
+    $('truth-yes').onclick = cardId ? () => tellTruth(cardId) : null;
+    if (cardId) $('truth-yes').focus({ preventScroll: true });
+  };
   $('truth-cards').replaceChildren(...config.cards.map((x) => {
     const el = cardEl(x, 'small', 'button');
-    el.onclick = () => tellTruth(x.id);
+    el.onclick = () => pick(x.id);
     return el;
   }));
+  $('truth-no').onclick = () => { pick(null); $('truth-cards').firstElementChild?.focus(); };
+  pick(null);
   // the order as a line of type: the card's name and how far it stood out
   $('order').replaceChildren(...(ranking ?? []).map((r) => {
     const card = byId(r.card), li = document.createElement('li');
@@ -361,7 +514,7 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth }) {
     const li = document.createElement('li'); li.textContent = `Pass ${seriesOf(v.i) ?? '?'}, ${byId(v.card).name}: not counted (${v.why.join(', ')}).`; return li;
   }));
   show('answer');
-  requestAnimationFrame(() => paintSheet({ animate: true }));
+  requestAnimationFrame(() => { paintMoment({ animate: true }); armSheet(); });
   if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth);
 }
 
@@ -442,8 +595,8 @@ function onEvent(ev) {
   switch (ev.type) {
     case 'settle': show('settle'); for (const k of Object.keys(pens)) pens[k] = false; pen('face', false); break;
     case 'frame': drawFrame($('reading').classList.contains('active') ? $('hold-preview') : $('preview'), ev); break;
-    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('hold-hint').textContent = ev.hint || ''; if (!$('reading').classList.contains('active')) show('reading'); break;
-    case 'resume': $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); break;
+    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('still').style.visibility = 'hidden'; $('hold-hint').textContent = ev.hint || ''; if (!$('reading').classList.contains('active')) show('reading'); break;
+    case 'resume': $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = ''; break;
     case 'progress': setProgress(ev.of, $('progress').querySelectorAll('.done').length); break;
     case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); pen('face', ev.code === 0); break;
     case 'live':
@@ -455,7 +608,7 @@ function onEvent(ev) {
     case 'reading':
       setProgress(ev.of, 0);
       $('slot').replaceChildren();
-      $('hold').classList.add('hidden'); $('stage').classList.remove('hidden');
+      $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = '';
       show('reading');
       break;
     case 'card': {
@@ -469,7 +622,7 @@ function onEvent(ev) {
     }
     case 'blank': $('slot').replaceChildren(); break;
     case 'answer': renderAnswer({ ...ev, truth: null }); break;
-    case 'aborted': $('intro-msg').textContent = `Stopped: ${ev.reason}`; $('start').disabled = !config.hasKey; show('intro'); break;
+    case 'aborted': $('intro-msg').textContent = `Stopped: ${ev.reason}`; $('start').disabled = false; show('intro'); break;
     case 'sdkError': $('hint').textContent = `The camera reader stopped (error ${ev.code}): ${ev.message}`; break;
     default: break;
   }
@@ -479,9 +632,8 @@ function fan() {
   const n = config.cards.length;
   $('intro-cards').replaceChildren(...config.cards.map((c, k) => {
     const el = cardEl(c);
-    const a = (k - (n - 1) / 2) * 7.5;
-    el.style.left = `calc(${k} * (100% - var(--w)) / ${n - 1})`;
-    el.style.transform = `rotate(${a}deg) translateY(${Math.abs(a) * 0.9}px)`;
+    // one pivot below the hand, as held cards turn: each card covers the lower index of the last
+    el.style.transform = `rotate(${(k - (n - 1) / 2) * 7.5}deg)`;
     return el;
   }));
 }
@@ -507,11 +659,13 @@ async function init() {
     $('camera-one').textContent = "I can see one camera, so I'll use it.";
     $('camera-one').classList.remove('hidden');
   }
-  if (!config.hasKey) $('intro-msg').textContent = 'No Presage API key found: add PRESAGE_API_KEY to the .env file and restart.';
-  // the one action never looks dead: without the tick it asks for it instead
-  $('start').disabled = !config.hasKey;
-  $('consent').onchange = () => { if ($('consent').checked && config.hasKey) $('intro-msg').textContent = ''; };
+  // the one action never looks dead: pressed too early, it says what is missing (law 19)
+  $('consent').onchange = () => { if ($('consent').checked) $('intro-msg').textContent = ''; };
   $('start').onclick = async () => {
+    if (!config.hasKey) {
+      $('intro-msg').textContent = "I can't find a Presage key. Put PRESAGE_API_KEY in the .env file and start me again, or rehearse with no camera: npm run rehearse.";
+      return;
+    }
     if (!$('consent').checked) {
       $('intro-msg').textContent = 'Tick the box first, so I know you agree to be read.';
       $('consent').focus();
@@ -522,9 +676,9 @@ async function init() {
     catch (e) { $('intro-msg').textContent = e.message; $('start').disabled = false; }
   };
   document.querySelectorAll('[data-stop]').forEach((b) => { b.onclick = () => post('/api/abort').catch(() => {}); });
-  $('again').onclick = () => { $('consent').checked = false; $('start').disabled = !config.hasKey; $('intro-msg').textContent = ''; $('player').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
+  $('again').onclick = () => { $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
   let resizeT = 0;
-  addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if ($('answer').classList.contains('active')) paintSheet({ animate: false }); }, 150); });
+  addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if ($('answer').classList.contains('active')) { momentRun++; paintMoment({ animate: false }); sheetSeen?.disconnect(); sheetSeen = null; paintSheet({ animate: false }); } }, 150); });
   // a saved reading, replayed: /?reading=<id>
   const rid = new URLSearchParams(location.search).get('reading');
   if (rid) {

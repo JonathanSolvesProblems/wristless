@@ -55,7 +55,7 @@
       </header>
       <figure class="plate kymo">
         <div class="kymo-frame">
-          <picture><source srcset="plates/kymograph-dark.webp" media="(prefers-color-scheme: dark)"><img src="plates/kymograph.webp" width="1240" height="1180" alt=""></picture>
+          <picture><source srcset="plates/kymograph-dark.webp" media="(prefers-color-scheme: dark)"><img src="plates/kymograph-ink.webp" width="1240" height="1180" alt=""></picture>
           <canvas id="drum" role="img" aria-label="Ludwig's kymograph, its brush writing your pulse on the turning drum"></canvas>
         </div>
         <figcaption>Ludwig's kymograph of 1847, the first recording drum. Its brush is writing your pulse, which rises and falls with your breath.</figcaption>
@@ -72,7 +72,7 @@
 
   <section id="reading" class="screen" aria-label="The reading">
     <div class="mount">
-      <p class="whisper">Give nothing away. Stay still.</p>
+      <p id="still" class="whisper">Give nothing away. Stay still.</p>
       <div id="stage"><div id="slot" class="slot"></div></div>
       <div id="hold" class="hidden" role="alert">
         <div class="oval"><canvas id="hold-preview" width="384" height="216" aria-label="What the camera sees"></canvas></div>
@@ -91,18 +91,27 @@
       <div id="answer-card"></div>
       <div class="naming">
         <h2 id="answer-title"><span id="answer-lead" class="lead">Your card is the</span> <span id="answer-name" class="name"></span></h2>
-        <p id="tell" class="tell"></p>
+        <figure id="moment-fig" class="moment">
+          <canvas id="moment" role="img"></canvas>
+          <figcaption id="tell" class="tell"></figcaption>
+        </figure>
         <p id="verdict" aria-live="polite"></p>
       </div>
     </div>
-    <figure class="evidence">
-      <canvas id="sheet" role="img" aria-label="The sheet from the drum: one strip per pass, your breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
-      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-mine">the card I named</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
-    </figure>
     <div id="truth-ask">
       <p>Now show me your paper. Which card did you write?</p>
       <div id="truth-cards" class="row small"></div>
+      <div id="truth-confirm" class="hidden">
+        <p id="truth-picked" aria-live="polite"></p>
+        <button id="truth-yes" class="action">Yes, that's my card</button>
+        <button id="truth-no" class="plain">No, let me pick again</button>
+      </div>
     </div>
+    <figure class="evidence">
+      <p class="sheet-lead">The whole sheet off the drum, one strip for each pass.</p>
+      <canvas id="sheet" role="img" aria-label="The sheet from the drum: one strip per pass, your breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
+      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-mine">the card I named</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
+    </figure>
     <section class="how" aria-labelledby="how-read">
       <h2 id="how-read">How I read you</h2>
       <div class="how-grid">

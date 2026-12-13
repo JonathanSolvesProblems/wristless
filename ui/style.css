@@ -133,7 +133,7 @@ a:hover { text-decoration-color: currentColor; }
 .screen.active { display: block; }
 .hidden { display: none !important; }
 .lede { font-size: var(--step-1); line-height: 1.35; margin: 0; }
-.msg { color: var(--muted); min-height: 1.5em; margin: 0; }
+.msg { color: var(--text); font-size: var(--step--1); min-height: 1.5em; margin: 0; max-width: 46ch; }
 .whisper { color: var(--muted); font-size: var(--step--1); margin: 0; text-align: center; }
 
 /* plates print straight onto the ground: ink on the book's page, light lines on the lacquer */
@@ -187,8 +187,9 @@ figcaption b { color: var(--text); font-weight: 800; }
 .wordmark { width: min(100%, 470px); height: auto; }
 .hero-text .lede { max-width: 24ch; font-size: var(--step-2); line-height: 1.25; font-weight: 400; }
 /* the fan sits under the promise and reaches across the gutter onto the plate */
-.fan { grid-area: fan; position: relative; z-index: 3; height: 216px; width: calc(100% + 96px); margin-top: 26px; }
-.fan .card { --w: 124px; position: absolute; bottom: 0; transform-origin: 50% 120%; }
+.fan { --fan-r: 720px; grid-area: fan; position: relative; z-index: 3; height: 236px; width: calc(100% + 96px); margin: 26px 0 0 40px; }
+/* held cards turn on one pivot below the hand, so each covers the lower index of the last */
+.fan .card { --w: 124px; position: absolute; top: 0; left: calc(50% - var(--w) / 2); transform-origin: 50% calc(50% + var(--fan-r)); }
 .hero-print {
   grid-area: print; width: calc(100% + 120px); margin-right: -120px; margin-top: 8px;
   position: relative; z-index: 1;
@@ -219,7 +220,7 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--brass); out
 .consent { display: grid; grid-template-columns: 24px 1fr; gap: 12px; font-size: var(--step--1); line-height: 1.5; cursor: pointer; }
 /* the consent box: a ruled square, ticked with one stroke of a pen */
 .consent input {
-  appearance: none; width: 22px; height: 22px; min-height: 0; padding: 0; margin: 1px 0 0; cursor: pointer;
+  appearance: none; width: 24px; height: 24px; min-height: 0; padding: 0; margin: 0; cursor: pointer;
   background: transparent no-repeat center / 18px 18px;
   box-shadow: inset 0 0 0 1px var(--muted);
 }
@@ -266,7 +267,8 @@ button { font: inherit; cursor: pointer; }
 .screen-head h2 { font-size: var(--step-3); }
 .screen-head .lede { color: var(--muted); font-size: var(--step-1); }
 .kymo { grid-area: plate; justify-self: start; width: min(100%, calc((100vh - 150px) * 1.05)); }
-.kymo-frame { position: relative; }
+/* the plate was cut from a larger engraving: its foot fades into the ground, not a hard edge */
+.kymo-frame { position: relative; -webkit-mask-image: linear-gradient(#000 86%, transparent 99%); mask-image: linear-gradient(#000 86%, transparent 99%); }
 .kymo-frame img { display: block; width: 100%; height: auto; }
 #drum { position: absolute; inset: 0; width: 100%; height: 100%; }
 @media (prefers-color-scheme: light) { #drum { mix-blend-mode: multiply; } }
@@ -296,10 +298,11 @@ button { font: inherit; cursor: pointer; }
 .mount { display: grid; justify-items: center; gap: 18px; padding: 4px 0 0; width: min(100%, var(--cw)); }
 .slot { width: var(--cw); aspect-ratio: 5 / 7; }
 .slot .card.big { --w: var(--cw); }
-.mount-foot { width: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 6px 16px; }
+.mount-foot { width: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 2px 16px; }
 .mount-foot .stop { margin-left: auto; }
-.chrono { display: flex; align-items: end; height: 18px; border-bottom: 1px solid var(--muted); padding: 0 2px; margin-bottom: 14px; justify-self: start; }
-.chrono span { width: 11px; height: 7px; display: flex; justify-content: center; }
+/* one tick per card, spread across the card's own width */
+.chrono { flex: 1 0 100%; display: flex; justify-content: space-between; align-items: end; height: 18px; border-bottom: 1px solid var(--muted); padding: 0 2px; }
+.chrono span { width: 3px; height: 7px; display: flex; justify-content: center; }
 .chrono span::before { content: ''; width: 1px; height: 100%; background: var(--muted); }
 .chrono span.done { height: 13px; }
 .chrono span.done::before { width: 2px; background: var(--text); }
@@ -308,19 +311,25 @@ button { font: inherit; cursor: pointer; }
 .hold-line { margin: 0; font-size: var(--step-1); line-height: 1.35; }
 
 /* ---------- the reveal ---------- */
-.reveal { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 52px; align-items: center; padding-top: 12px; }
+/* the card, its name and the moment it gave itself away share the first view */
+.reveal { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 48px; align-items: start; padding-top: 4px; }
 #answer-card .card { --w: clamp(200px, 22vw, 240px); }
-.naming { display: grid; gap: 18px; align-content: center; }
+.naming { display: grid; gap: 14px; align-content: start; }
 /* one sentence at one weight; the lead-in is said, the name is the largest type in the app */
 #answer-title { font-weight: 800; }
 #answer-title .lead { display: block; font-size: var(--step-2); line-height: 1.2; margin-bottom: 4px; }
 #answer-title .name { display: inline-block; font-size: clamp(var(--step-3), 6.2vw, var(--step-5)); line-height: 1.02; letter-spacing: -0.02em; }
-.tell { margin: 0; font-size: var(--step-1); line-height: 1.38; max-width: 40ch; }
+/* the moment: a length of the record cut out and enlarged, soot in the dark, the page in the light */
+.moment { margin: 2px 0 0; display: grid; gap: 14px; }
+#moment { width: 100%; display: block; background: var(--rec); box-shadow: 0 0 0 1px var(--panel-ring), var(--lift-small); }
+@media (prefers-color-scheme: light) { #moment { box-shadow: none; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); } }
+.tell { margin: 0; color: var(--text); font-size: var(--step-0); line-height: 1.5; max-width: 62ch; }
 /* the verdict follows the name: as large as the claim it settles */
 #verdict { margin: 6px 0 0; font-size: var(--step-3); font-weight: 800; line-height: 1.1; }
 #verdict:empty { display: none; }
-#verdict .sub { display: block; font-size: var(--step-0); font-weight: 400; line-height: 1.5; color: var(--muted); margin-top: 8px; max-width: 52ch; }
-.evidence { margin: 40px 0 0; padding: 16px 18px 12px; display: grid; gap: 10px; }
+#verdict .sub { display: block; font-size: var(--step-1); font-weight: 400; line-height: 1.4; color: var(--text); margin-top: 8px; max-width: 44ch; }
+.evidence { margin: 44px 0 0; padding: 16px 18px 12px; display: grid; gap: 10px; }
+.sheet-lead { margin: 0 0 4px; color: var(--rec-soft); font-size: var(--step--1); }
 @media (prefers-color-scheme: light) {
   .evidence { padding: 14px 0 12px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
 }
@@ -334,12 +343,17 @@ button { font: inherit; cursor: pointer; }
 .sheet-key .key-blink::before { width: 1px; height: 9px; border: 0; background: var(--rec-ink); margin-right: 9px; }
 .sheet-key .key-mine::before { width: 2px; height: 13px; border: 0; background: var(--rec-brass); margin-right: 9px; }
 .sheet-key .key-jk::before { display: none; }
-/* the six cards fill the row, whatever the row's width */
-#truth-ask { margin-top: 48px; display: grid; gap: 14px; container-type: inline-size; }
-#truth-ask p { margin: 0; font-size: var(--step-1); }
+/* the question sits under the reveal, in the first view. A tap picks a card; the plate
+   beside it tells me, because the card goes in the record once and stays there. */
+#truth-ask { margin-top: 36px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 44px; align-items: center; }
+#truth-ask > p { grid-column: 1 / -1; margin: 0; font-size: var(--step-1); }
 .row { display: flex; gap: 14px; flex-wrap: wrap; }
-#truth-cards { flex-wrap: nowrap; gap: 2.4cqi; }
-#truth-cards .card { --w: min(168px, calc((100cqi - 12cqi) / 6)); }
+#truth-cards { flex-wrap: nowrap; gap: 12px; }
+#truth-cards .card { --w: 104px; }
+#truth-cards .card[aria-pressed="true"] { transform: translateY(-8px); }
+#truth-cards.picking .card[aria-pressed="false"] { opacity: 0.45; }
+#truth-confirm { display: grid; justify-items: start; gap: 2px; }
+#truth-picked { margin: 0 0 10px; font-size: var(--step-0); max-width: 30ch; }
 .row.small button.card { border: 0; padding: 0; font: inherit; cursor: pointer; }
 .how { margin-top: 72px; }
 .how h2 { font-size: var(--step-2); }
@@ -383,7 +397,7 @@ button { font: inherit; cursor: pointer; }
   .wordmark { width: min(100%, 300px); }
   .hero-text .lede { font-size: var(--step-1); }
   /* the outer cards tip outward by about half a card, so the fan keeps that much clear */
-  .fan { width: auto; height: 150px; margin: 18px 40px 0; }
+  .fan { --fan-r: 300px; width: auto; height: 150px; margin: 18px 40px 0; }
   .fan .card { --w: 80px; }
   .hero-print { width: calc(100% + 40px); margin: 26px -40px 0 0; }
   .hero-print figcaption { margin-left: 0; font-size: var(--step--1); padding-right: 40px; }
@@ -396,15 +410,20 @@ button { font: inherit; cursor: pointer; }
   .glass { grid-template-columns: 150px minmax(0, 1fr); gap: 10px 16px; }
   .glass .oval { width: 150px; }
   #reading { --cw: min(calc((100vh - 200px) / 1.4), calc((100vw - 60px) / 1.2)); }
-  .reveal { grid-template-columns: 112px minmax(0, 1fr); gap: 18px; align-items: center; }
-  #answer-card .card { --w: 112px; }
-  .naming { display: contents; }
-  #answer-title .lead { font-size: var(--step-0); }
-  #answer-title .name { font-size: clamp(1.6rem, 8.6vw, 2.2rem); line-height: 1.04; }
-  .tell, #verdict { grid-column: 1 / -1; }
+  /* the card, then its name across the whole width, then the moment edge to edge */
+  .reveal { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  #answer-card .card { --w: 148px; }
+  #answer-title .lead { font-size: var(--step-1); }
+  #answer-title .name { font-size: clamp(2.3rem, 12.4vw, 3.4rem); line-height: 1; }
+  .moment { margin: 4px -18px 0; }
+  .moment figcaption { padding: 0 18px; }
+  #truth-ask { grid-template-columns: minmax(0, 1fr); margin-top: 32px; }
+  #truth-cards { container-type: inline-size; }
+  #truth-cards .card { --w: min(104px, calc((100cqi - 60px) / 6)); }
+  #truth-confirm { margin-top: 6px; }
   .tell { font-size: var(--step-0); }
   #verdict { font-size: var(--step-2); margin: 0; }
-  .evidence { margin: 24px -8px 0; padding: 8px 8px 8px; }
+  .evidence { margin: 32px -18px 0; padding: 12px 10px 10px; }
   .sheet-key { gap: 2px 14px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "print" "order" "notes"; gap: 22px; }
 }
@@ -423,4 +442,10 @@ button { font: inherit; cursor: pointer; }
   color: var(--text);
   background: var(--ground);
   border-bottom: 1px solid var(--rule);
+}
+
+/* a phone: the six cards in two rows of three, large enough to tap the right one */
+@media (max-width: 520px) {
+  #truth-cards { flex-wrap: wrap; }
+  #truth-cards .card { --w: calc((100cqi - 24px) / 3); }
 }
