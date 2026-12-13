@@ -486,8 +486,20 @@ function fan() {
   }));
 }
 
+// A rehearsal on the simulated sensor (SIMULATE=1), or a saved one replayed, says so on
+// every screen. It is set once and never changes during a pass (law 2).
+function rehearsal() {
+  if (document.querySelector('.rehearsal')) return;
+  const el = document.createElement('p');
+  el.className = 'rehearsal';
+  el.setAttribute('role', 'note');
+  el.textContent = 'This is a rehearsal: no camera is on, and the pulse and breath are made up.';
+  document.body.prepend(el);
+}
+
 async function init() {
   config = await (await fetch('/api/config')).json();
+  if (config.simulated) rehearsal();
   fan();
   $('camera').replaceChildren(...config.cameras.map((n, i) => Object.assign(document.createElement('option'), { value: i, textContent: n })));
   if (config.cameras.length === 1) {
@@ -519,6 +531,7 @@ async function init() {
     try {
       const r = await (await fetch(`/api/readings/${encodeURIComponent(rid)}`)).json();
       if (r.error) throw new Error(r.error);
+      if (r.simulated) rehearsal();
       renderAnswer(r);
     } catch (e) { $('intro-msg').textContent = e.message; }
   }

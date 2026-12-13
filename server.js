@@ -13,19 +13,30 @@ import { startSensing, listCameras, sdkVersion } from './src/sense.js';
 import { CARDS, BUFFER, TIMING, makeSchedule } from './src/protocol.js';
 import { read } from './src/reader.js';
 import { buildSheet } from './src/sheet.js';
+import { startSimulated, parseDrops } from './src/simulate.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
-const READINGS = path.join(ROOT, process.env.READINGS_DIR ?? 'tmp/sessions');
+// SIMULATE=1 (or --simulate, `npm run rehearse`) runs every step of a reading on a
+// simulated sensor (src/simulate.js): no camera, no key, readings saved apart in
+// tmp/sim-sessions and marked `simulated`.
+// SIM_TRUTH picks the card the simulated player "wrote" (random if unset), SIM_SEED the
+// stream, SIM_DROP signal losses in seconds after start ("120-140,300-310").
+const SIMULATE = process.env.SIMULATE === '1' || process.argv.includes('--simulate');
+const READINGS = path.join(ROOT, process.env.READINGS_DIR ?? (SIMULATE ? 'tmp/sim-sessions' : 'tmp/sessions'));
 const KEY = process.env.PRESAGE_API_KEY ?? '';
 const UI = path.join(ROOT, process.env.UI_DIR ?? 'ui');
 // Design renders only (tools/shots): lets a script push events down the same SSE path.
 const DESIGN = process.env.DESIGN === '1';
+const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0), drops: parseDrops(process.env.SIM_DROP), truth: process.env.SIM_TRUTH || null } : null;
+if (SIM?.truth && !CARDS.some((c) => c.id === SIM.truth)) throw new Error(`SIM_TRUTH must be one of ${CARDS.map((c) => c.id).join(', ')}`);
+const cameras = () => (SIMULATE ? [{ id: -1, name: 'Simulated sensor' }] : listCameras());
 
 const clients = new Set();
 const send = (obj) => { const line = `data: ${JSON.stringify(obj)}\n\n`; for (const c of clients) c.write(line); };
 
 let session = null; // the reading in progress
+let simRuns = 0; // simulated readings started since the server started
 
 function sessionFile(id) { return path.join(READINGS, `${id}.json`); }
 function save(s) {
@@ -45,26 +56,34 @@ async function stopSession(reason) {
 
 function startReading({ cameraIndex = 0, player = '' }) {
   if (session) throw new Error('A reading is already running.');
-  if (!KEY) throw new Error('No PRESAGE_API_KEY in .env');
-  const cams = listCameras();
+  if (!KEY && !SIMULATE) throw new Error('No PRESAGE_API_KEY in .env');
+  const cams = cameras();
   const cam = cams[cameraIndex] ?? cams[0];
   if (!cam) throw new Error('No camera found.');
-  const seed = Date.now() >>> 0;
-  const id = new Date().toISOString().replace(/[:.]/g, '-');
+  const seed = SIMULATE ? (SIM.seed + simRuns++) >>> 0 : Date.now() >>> 0;
+  const id = (SIMULATE ? 'sim-' : '') + new Date().toISOString().replace(/[:.]/g, '-');
   const s = {
     id, player: String(player).slice(0, 40), sdk: sdkVersion(), camera: cam.name, seed,
     cards: CARDS.map((c) => c.id), timing: TIMING, startedAt: Date.now(),
     schedule: makeSchedule({ seed }), presentations: [], samples: [], validation: [], errors: [], status: [],
     timers: [], handle: null, phase: 'settle',
   };
+  // the simulated player's card stays out of the file until it is entered like a real one
+  let simTruth = null;
+  if (SIMULATE) {
+    s.simulated = { seed, drops: SIM.drops };
+    simTruth = SIM.truth ?? CARDS[Math.floor(Math.random() * CARDS.length)].id;
+    console.log(`Simulated reading ${id}: the simulated player wrote down ${simTruth}.`);
+  }
   session = s;
   let lastLive = 0, fps = 0;
   const counts = {};
   s.arrival = {}; // when each channel last delivered a sample (wall clock)
   s.lastFaceTrouble = 0; s.lastHint = '';
-  s.handle = startSensing({
-    apiKey: KEY,
-    cameraId: cam.id,
+  const sensor = SIMULATE
+    ? (h) => startSimulated({ truth: simTruth, seed, drops: SIM.drops, ...h })
+    : (h) => startSensing({ apiKey: KEY, cameraId: cam.id, ...h });
+  s.handle = sensor({
     onFrame: (f) => send({ type: 'frame', w: f.w, h: f.h, rgb: f.rgb.toString('base64') }),
     onSamples: (arr) => {
       const now = Date.now();
@@ -154,6 +173,7 @@ function step(s) {
   const p = s.queue[s.k];
   const i = s.k;
   s.presentations[i] = { ...p, i, sentAt: Date.now() };
+  s.handle?.onset?.(p.card, s.presentations[i].sentAt); // the simulated sensor reacts; the real one has no onset
   send({ type: 'card', i, card: p.card, series: p.series, of: s.queue.length });
   s.timers.push(setTimeout(() => send({ type: 'blank', i }), TIMING.cardMs));
   s.k++;
@@ -220,7 +240,7 @@ function publicReading(id) {
   const s = JSON.parse(fs.readFileSync(f, 'utf8'));
   if (!s.answer) throw new Error('This reading has no answer yet.');
   const sheet = s.sheet ?? buildSheet({ samples: s.samples, presentations: (s.presentations ?? []).filter(Boolean), rows: s.rows ?? [], guess: s.answer.guess });
-  return { id: s.id, player: s.player || null, cards: s.cards, guess: s.answer.guess, ranking: s.answer.ranking, margin: s.answer.margin, bySignal: s.answer.bySignal, voids: s.answer.voids, sheet, truth: s.truth?.card ?? null };
+  return { id: s.id, simulated: !!s.simulated, player: s.player || null, cards: s.cards, guess: s.answer.guess, ranking: s.answer.ranking, margin: s.answer.margin, bySignal: s.answer.bySignal, voids: s.answer.voids, sheet, truth: s.truth?.card ?? null };
 }
 
 function body(req) {
@@ -238,7 +258,7 @@ const server = http.createServer(async (req, res) => {
       req.on('close', () => clients.delete(res));
       return;
     }
-    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: listCameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY, busy: !!session });
+    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, busy: !!session });
     if (req.method === 'POST' && url.pathname === '/api/start') { const b = await body(req); const s = startReading(b); return json(res, 200, { id: s.id }); }
     if (req.method === 'POST' && url.pathname === '/api/shown') {
       const b = await body(req);
@@ -264,7 +284,9 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PORT}/`;
-  console.log(`Wristless is running at ${url} (SmartSpectra SDK ${sdkVersion()}${KEY ? '' : ', no API key: add PRESAGE_API_KEY to .env'})`);
+  console.log(SIMULATE
+    ? `Wristless is running at ${url} on a SIMULATED sensor (no camera, no key). Readings go to ${path.relative(ROOT, READINGS)}.`
+    : `Wristless is running at ${url} (SmartSpectra SDK ${sdkVersion()}${KEY ? '' : ', no API key: add PRESAGE_API_KEY to .env'})`);
   if (!process.env.NO_OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
     exec(cmd);

@@ -35,6 +35,7 @@ export function stream({ truth, seed = 1, effect = 1, noise = 0.15, start = 1_70
   let wRate = 0, wAmp = 0, wHr = 0, wEda = 0, sigh = 0, lastSigh = start;
   // irregular: every breath has its own length and depth, eased in so the line stays smooth
   let breathCycle = 0, cycRate = 1, cycAmp = 1, rateS = 1, ampS = 1;
+  let lastHr = 72, lastBr = 15; // beats and breaths per minute right now, for a live display
 
   function onset(card, t) {
     if (card !== truth) return;
@@ -55,7 +56,9 @@ export function stream({ truth, seed = 1, effect = 1, noise = 0.15, start = 1_70
     }
     const hr = 72 + (irregular ? 3 * wHr : 0) - 7 * r + 2 * gauss() * noise;
     phaseHeart += (hr / 60) * (2 * Math.PI) / HZ;
-    phaseBreath += (0.25 * rateS * (1 + 0.6 * wRate) * (1 - 0.35 * r) * (1 - 0.3 * sigh)) * (2 * Math.PI) / HZ;
+    const breathHz = 0.25 * rateS * (1 + 0.6 * wRate) * (1 - 0.35 * r) * (1 - 0.3 * sigh);
+    phaseBreath += breathHz * (2 * Math.PI) / HZ;
+    lastHr = hr; lastBr = breathHz * 60;
     const amp = ampS * (1 - 0.55 * r) * (1 + 0.8 * wAmp + 0.9 * sigh);
     eda = irregular
       ? 0.985 * eda + 0.015 * (0.6 * scr(t) + 0.5 * wEda) + 0.012 * gauss() * noise
@@ -82,7 +85,7 @@ export function stream({ truth, seed = 1, effect = 1, noise = 0.15, start = 1_70
     return out;
   }
 
-  return { onset, tick };
+  return { onset, tick, rates: () => ({ hr: lastHr, br: lastBr }) };
 }
 
 // A whole reading at once, on the protocol's own schedule, for tests and design renders.

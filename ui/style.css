@@ -408,3 +408,19 @@ button { font: inherit; cursor: pointer; }
   .sheet-key { gap: 2px 14px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "print" "order" "notes"; gap: 22px; }
 }
+
+/* The rehearsal line: only on the simulated sensor, or a simulated reading replayed.
+   Said in ink at the body weight and ruled off like the register's lines (laws 14 and 19). */
+.rehearsal {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  margin: 0;
+  padding: 0.45rem 1rem;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 0.875rem;
+  color: var(--text);
+  background: var(--ground);
+  border-bottom: 1px solid var(--rule);
+}

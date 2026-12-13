@@ -11,8 +11,11 @@ import path from 'node:path';
 import { read } from '../src/reader.js';
 import { FEATURE_KEYS } from '../src/features.js';
 
-const dir = process.argv[2] ?? 'readings';
-const name = process.argv[3] ?? 'summary';
+// Simulated readings (SIMULATE=1) never count unless --simulated is given, and then only
+// simulated ones do, so the two can never be mixed in one summary.
+const args = process.argv.slice(2);
+const SIMULATED = args.includes('--simulated');
+const [dir = 'readings', name = 'summary'] = args.filter((a) => !a.startsWith('--'));
 if (!fs.existsSync(dir)) { console.error(`No folder ${dir}`); process.exit(1); }
 
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
@@ -20,6 +23,7 @@ const rows = [];
 for (const f of files) {
   const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
   if (!s.truth || !s.samples) continue;
+  if (!!s.simulated !== SIMULATED) continue;
   const pres = s.presentations.filter(Boolean).map((p) => ({ ...p, shownAt: Number.isFinite(p.shownAt) ? p.shownAt : p.sentAt }));
   const r = read({ samples: s.samples, presentations: pres, cards: s.cards });
   const truth = s.truth.card;
@@ -47,6 +51,7 @@ const count = (fn) => rows.filter(fn).length;
 const summary = {
   scoredAt: new Date().toISOString(),
   folder: dir,
+  simulated: SIMULATED,
   readings: n,
   players: [...new Set(rows.map((r) => r.player ?? 'anonymous'))].length,
   hits: count((r) => r.hit),
@@ -59,8 +64,10 @@ const summary = {
   rows,
 };
 
-fs.mkdirSync('results', { recursive: true });
-const out = path.join('results', `${name}.json`);
+// a simulated summary is a check on the pipeline, not a result, so it stays out of results/
+const outDir = SIMULATED ? 'tmp' : 'results';
+fs.mkdirSync(outDir, { recursive: true });
+const out = path.join(outDir, `${name}.json`);
 fs.writeFileSync(out, JSON.stringify(summary, null, 1));
 console.log(`${n} readings, ${summary.players} players: named the card ${summary.hits} times (chance ${summary.chance.hit.toFixed(1)}), top two ${summary.top2} (chance ${summary.chance.top2.toFixed(1)}), mean rank of the true card ${summary.meanRankOfTruth} (chance 3.5).`);
 console.log('Each signal alone:', Object.entries(summary.bySignal).map(([k, v]) => `${k} ${v}`).join(', '));

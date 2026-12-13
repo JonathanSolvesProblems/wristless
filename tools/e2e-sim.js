@@ -1,0 +1,139 @@
+// End-to-end check of the server path a live reading takes, on the simulated sensor.
+//
+//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--port 4799]
+//
+// Starts server.js with SIMULATE=1, opens the event stream as the page does, starts a
+// reading, reports each card as shown (as the page does), waits for the answer, checks the
+// answer is on disk before the card is entered, enters the card, and re-scores the saved
+// file with tools/score.js. Takes the protocol's real time: about six minutes.
+// Exit code 0 only if every check passes. Nothing here touches tmp/sessions or results/.
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
+const TRUTH = arg('truth', 'QH');
+const SEED = arg('seed', '7');
+const DROP = arg('drop', '70-80');
+const PORT = Number(arg('port', '4799'));
+const DIR = 'tmp/sim-e2e';
+const base = `http://127.0.0.1:${PORT}`;
+
+const checks = [];
+const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
+const t0 = Date.now();
+const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s] ${m}`);
+
+function request(method, p, body) {
+  return new Promise((res, rej) => {
+    const data = body ? JSON.stringify(body) : null;
+    const req = http.request(base + p, { method, headers: data ? { 'Content-Type': 'application/json' } : {} }, (r) => {
+      let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => { try { res({ status: r.statusCode, body: JSON.parse(d) }); } catch (e) { rej(e); } });
+    });
+    req.on('error', rej);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+const server = spawn(process.execPath, ['server.js'], {
+  cwd: ROOT,
+  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let serverOut = '';
+server.stdout.on('data', (c) => { serverOut += c; });
+server.stderr.on('data', (c) => { serverOut += c; });
+const done = (code) => { server.kill(); console.log(`\n${checks.filter((c) => c.ok).length} of ${checks.length} checks passed.`); process.exit(code); };
+
+async function waitUp() {
+  for (let i = 0; i < 100; i++) {
+    try { return await request('GET', '/api/config'); } catch { await new Promise((r) => setTimeout(r, 200)); }
+  }
+  throw new Error(`server did not start:\n${serverOut}`);
+}
+
+try {
+  const cfg = await waitUp();
+  check('config says simulated, needs no key', cfg.body.simulated === true && cfg.body.hasKey === true, cfg.body.cameras.join(', '));
+
+  // the event stream, as the page opens it
+  const events = [];
+  let answer = null, lastCode = null;
+  const gotAnswer = new Promise((resolve, reject) => {
+    http.get(`${base}/api/events`, (r) => {
+      let buf = '';
+      r.on('data', (c) => {
+        buf += c;
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) {
+          const chunk = buf.slice(0, k); buf = buf.slice(k + 2);
+          if (!chunk.startsWith('data: ')) continue;
+          const ev = JSON.parse(chunk.slice(6));
+          if (ev.type === 'live') continue;
+          if (ev.type === 'validation') { if (ev.code === lastCode) continue; lastCode = ev.code; }
+          events.push({ ...ev, at: Date.now() });
+          if (ev.type === 'card') {
+            log(`card ${ev.i + 1} of ${ev.of}: ${ev.card} (pass ${ev.series})`);
+            request('POST', '/api/shown', { i: ev.i, t: Date.now() + 33 }).catch(() => {});
+          } else if (ev.type === 'answer') { answer = ev; resolve(ev); } else if (ev.type === 'aborted') reject(new Error(`aborted: ${ev.reason}`));
+          else if (ev.type !== 'blank') log(`${ev.type}${ev.hint ? `: ${ev.hint}` : ''}${ev.code != null ? ` ${ev.code}` : ''}`);
+        }
+      });
+    }).on('error', reject);
+  });
+
+  const start = await request('POST', '/api/start', { player: 'simulated' });
+  check('reading starts', start.status === 200 && start.body.id?.startsWith('sim-'), start.body.id ?? start.body.error);
+  const id = start.body.id;
+  const busy = await request('POST', '/api/start', {});
+  check('a second reading is refused while one runs', busy.status === 400, busy.body.error);
+
+  await Promise.race([gotAnswer, new Promise((_, rej) => setTimeout(() => rej(new Error('no answer within 12 minutes')), 12 * 60000))]);
+  log(`answer: ${answer.guess} (margin ${answer.margin?.toFixed?.(3)}), ranking ${answer.ranking.map((r) => r.card).join(' ')}`);
+
+  const file = path.join(ROOT, DIR, `${id}.json`);
+  const before = JSON.parse(fs.readFileSync(file, 'utf8'));
+  check('answer saved before the card is entered', before.answer?.savedAt && !before.truth, `saved ${new Date(before.answer.savedAt).toISOString()}`);
+  check('saved file is marked simulated, card not in it', before.simulated?.seed != null && !JSON.stringify(before.simulated).includes(TRUTH));
+  const cards = events.filter((e) => e.type === 'card');
+  const passes = [1, 2, 3].map((n) => cards.filter((c) => c.series === n).length);
+  check('three passes shown', passes.every((n) => n >= 6), `cards per pass ${passes.join(', ')}`);
+  check('every card reported as shown', before.presentations.filter(Boolean).every((p) => Number.isFinite(p.shownAt) && p.shownAt > p.sentAt));
+  const settleAt = events.find((e) => e.type === 'settle')?.at, readingAt = events.find((e) => e.type === 'reading')?.at;
+  check('settled no sooner than the protocol allows', settleAt && readingAt - settleAt >= before.timing.settleMs - 250, readingAt && `${((readingAt - settleAt) / 1000).toFixed(1)} s of settle`);
+  if (DROP) {
+    const holds = events.filter((e) => e.type === 'hold').length, retries = before.presentations.filter((p) => p?.retry).length;
+    const interrupted = before.presentations.filter((p) => p?.interrupted).length;
+    check('the signal loss was caught (hold, or card marked and shown again)', holds + interrupted > 0 && (interrupted === 0 || retries > 0), `holds ${holds}, interrupted ${interrupted}, retries ${retries}, voids ${answer.voids.length}`);
+  }
+  check('sheet built for the reveal, three passes', before.sheet?.passes?.length === 3, `tell ${JSON.stringify(before.sheet?.tell)?.slice(0, 80)}`);
+
+  const truth = await request('POST', '/api/truth', { id, card: TRUTH });
+  check('card entered', truth.status === 200, JSON.stringify(truth.body));
+  const again = await request('POST', '/api/truth', { id, card: TRUTH });
+  check('card cannot be entered twice', again.status === 400, again.body.error);
+  const after = JSON.parse(fs.readFileSync(file, 'utf8'));
+  check('truth written after the answer', after.truth.at > after.answer.savedAt);
+  const pub = await request('GET', `/api/readings/${encodeURIComponent(id)}`);
+  check('public reading marked simulated, no raw samples', pub.body.simulated === true && pub.body.truth === TRUTH && !('samples' in pub.body));
+
+  // re-score: the real summary must ignore it, the simulated one must count it
+  const real = execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e-real'], { cwd: ROOT, encoding: 'utf8' });
+  check('a real summary ignores simulated readings', /^0 readings/.test(real), real.split('\n')[0]);
+  fs.rmSync(path.join(ROOT, 'results', 'sim-e2e-real.json'), { force: true });
+  const sim = execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e', '--simulated'], { cwd: ROOT, encoding: 'utf8' });
+  const summary = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e.json'), 'utf8'));
+  const row = summary.rows.find((r) => r.id === id);
+  check('re-scoring gives the same answer as the live one', row && row.guess === row.savedGuess, row && `live ${row.savedGuess}, re-scored ${row.guess}, truth ${row.truth}`);
+  console.log(sim.trim());
+  console.log(`\nSimulated player wrote ${TRUTH}; Wristless named ${answer.guess} (rank of the true card ${truth.body.rankOfTruth}). The simulation only checks the pipeline; it says nothing about real people.`);
+  done(checks.every((c) => c.ok) ? 0 : 1);
+} catch (e) {
+  console.error(`ERROR ${e.message}`);
+  console.error(serverOut.slice(-3000));
+  done(2);
+}
