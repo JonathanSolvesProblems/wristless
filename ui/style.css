@@ -334,7 +334,7 @@ button { font: inherit; cursor: pointer; }
 @media (prefers-color-scheme: light) {
   .evidence { padding: 14px 0 12px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
 }
-#sheet { width: 100%; display: block; }
+#sheet, #guess-sheet { width: 100%; display: block; }
 .sheet-key { display: flex; flex-wrap: wrap; gap: 4px 22px; padding-top: 8px; border-top: 1px solid var(--rec-faint); color: var(--rec-soft); }
 .sheet-key b { color: var(--rec-ink); }
 .sheet-key span { white-space: nowrap; }
@@ -358,6 +358,33 @@ button { font: inherit; cursor: pointer; }
 #truth-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; }
 #truth-picked { flex: 1 0 100%; margin: 0 0 8px; font-size: var(--step-0); max-width: 44ch; }
 .row.small button.card { border: 0; padding: 0; font: inherit; cursor: pointer; }
+/* the library question comes after the verdict, said quietly: nothing about it is pressed on the player */
+.share { margin-top: 28px; display: grid; gap: 10px; justify-items: start; max-width: 64ch; }
+.share p { margin: 0; }
+#share-done { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+
+/* ---------- the library: the same page, read by someone at home ---------- */
+html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-only { display: none !important; }
+.library { grid-area: form; display: grid; gap: 18px; align-content: start; justify-items: start; margin-top: 66px; max-width: 460px; }
+/* the shelf is a register of sittings: a ruled line each, the number in the margin */
+.shelf { list-style: none; margin: 0; padding: 0; width: 100%; border-top: 1px solid var(--hair); }
+.shelf li { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; border-bottom: 1px solid var(--hair); }
+.shelf .no { color: var(--muted); font-variant-numeric: tabular-nums; }
+.shelf .plain { justify-self: start; text-align: left; }
+.shelf .when { color: var(--muted); font-size: var(--step--1); white-space: nowrap; }
+.shelf .done { grid-column: 2 / -1; margin: -6px 0 10px; color: var(--muted); font-size: var(--step--1); }
+.tally { margin: 0; min-height: 1.5em; }
+.tally:empty { display: none; }
+.yourself { margin: 0; color: var(--muted); font-size: var(--step--1); max-width: 46ch; }
+.guess-head { display: grid; gap: 10px; max-width: 70ch; }
+.guess-head h2 { font-size: var(--step-3); }
+.guess-head .lede { color: var(--muted); }
+#guess .evidence { margin-top: 28px; }
+.guess-pick { margin-top: 28px; display: grid; gap: 12px; }
+.guess-pick p { margin: 0; font-size: var(--step-1); }
+#guess-cards { flex-wrap: wrap; gap: 12px; }
+#guess-cards .card { --w: 104px; }
+#guess .to-shelf { margin-top: 24px; }
 .how { margin-top: 72px; }
 .how h2 { font-size: var(--step-2); }
 .how-grid {

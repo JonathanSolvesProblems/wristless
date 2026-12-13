@@ -1,0 +1,124 @@
+// The public library: readings their players chose to share, and the check that re-scores them.
+//
+//   node tools/library.js          copy every shared reading from tmp/sessions into library/
+//   node tools/library.js check    re-score every reading in library/ and compare (npm run check)
+//
+// A reading goes in only if its player said yes after the reveal (the share question), told
+// their card first, and it was not a rehearsal. Each one becomes two files:
+//   library/<id>.json            what the page shows: the sheet, my answer, the card they wrote
+//   library/data/<id>.json.gz    the samples and card times, so anyone can score it again
+// Times count from the start of the reading; the date stays, the time of day does not. A first
+// name goes only if the player ticked that too. Taking a reading back before the next export
+// removes it here.
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { publicView, libraryId, packSamples, unpackSamples, relativePresentations } from '../src/public.js';
+import { read } from '../src/reader.js';
+import { FEATURE_KEYS } from '../src/features.js';
+import { CARDS, BUFFER, TIMING } from '../src/protocol.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const LIB = path.join(ROOT, process.env.LIBRARY_DIR ?? 'library');
+const DATA = path.join(LIB, 'data');
+const SRC = path.join(ROOT, process.env.READINGS_DIR ?? 'tmp/sessions');
+
+// When the scoring was frozen (git tag reading-freeze). Readings before it are the pilot:
+// re-scoring them with later code may differ, and that is reported, not failed.
+function freezeTime() {
+  try { return Number(execFileSync('git', ['log', '-1', '--format=%ct', 'reading-freeze'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()) * 1000 || null; } catch { return null; }
+}
+
+function noClockTimes(obj, where) {
+  // epoch milliseconds from 2020 on, as a whole number (not the decimals of a small one)
+  const bad = JSON.stringify(obj).match(/(?<![\d.])1[6-9]\d{11}(?!\d)/);
+  if (bad) throw new Error(`${where} still holds a clock time (${bad[0]}); refusing to publish it.`);
+}
+
+function exportLibrary() {
+  if (!fs.existsSync(SRC)) { console.log(`No readings in ${path.relative(ROOT, SRC)} yet.`); return; }
+  fs.mkdirSync(DATA, { recursive: true });
+  const frozenAt = freezeTime();
+  const sessions = fs.readdirSync(SRC).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(SRC, f), 'utf8')));
+  let added = 0, removed = 0;
+  for (const s of sessions) {
+    const pid = libraryId(s.id);
+    const files = [path.join(LIB, `${pid}.json`), path.join(DATA, `${pid}.json.gz`)];
+    const ok = s.share && s.truth && s.answer && !s.simulated && Array.isArray(s.samples);
+    if (!ok) {
+      // taken back (or never given): make sure it is not in the library
+      for (const f of files) if (fs.existsSync(f)) { fs.rmSync(f); removed += f.endsWith('.json') ? 1 : 0; }
+      continue;
+    }
+    const t0 = s.startedAt;
+    const view = { ...publicView(s, { library: true }), date: new Date(t0).toISOString().slice(0, 10), sdk: s.sdk, frozen: frozenAt ? t0 > frozenAt : false };
+    delete view.shared; delete view.simulated;
+    const data = {
+      id: pid, sdk: s.sdk, cards: s.cards, timing: s.timing, frozen: view.frozen,
+      settledAt: Number.isFinite(s.settledAt) ? Math.round(s.settledAt - t0) : null,
+      holds: (s.holds ?? []).map((h) => ({ at: Math.round(h.at - t0), ms: h.ms })),
+      presentations: relativePresentations(s.presentations ?? [], t0),
+      samples: packSamples(s.samples, t0),
+      live: { guess: s.answer.guess, ranking: s.answer.ranking, margin: s.answer.margin },
+      truth: s.truth.card,
+    };
+    noClockTimes(view, `reading ${pid}`); noClockTimes(data, `reading ${pid} data`);
+    if (!fs.existsSync(files[0])) added++;
+    fs.writeFileSync(files[0], JSON.stringify(view));
+    fs.writeFileSync(files[1], zlib.gzipSync(JSON.stringify(data), { level: 9 }));
+  }
+  writeIndex();
+  console.log(`Library: ${added} added, ${removed} taken out, ${listLibrary().length} in all. Commit library/ to publish them.`);
+}
+
+const listLibrary = () => (fs.existsSync(LIB) ? fs.readdirSync(LIB).filter((f) => /^[0-9a-f]{10}\.json$/.test(f)) : []);
+
+function writeIndex() {
+  fs.mkdirSync(LIB, { recursive: true });
+  const views = listLibrary().map((f) => JSON.parse(fs.readFileSync(path.join(LIB, f), 'utf8')));
+  views.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  // the index never says who I got right: that is the game
+  const readings = views.map((v, k) => ({ id: v.id, n: k + 1, player: v.player, date: v.date }));
+  fs.writeFileSync(path.join(LIB, 'index.json'), JSON.stringify({ cards: CARDS, buffer: BUFFER, timing: TIMING, readings }, null, 1));
+}
+
+function check() {
+  const files = listLibrary();
+  const rows = [];
+  let failed = 0;
+  for (const f of files) {
+    const view = JSON.parse(fs.readFileSync(path.join(LIB, f), 'utf8'));
+    const data = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(DATA, f.replace(/\.json$/, '.json.gz')))).toString('utf8'));
+    const pres = data.presentations.map((p) => ({ ...p, shownAt: Number.isFinite(p.shownAt) ? p.shownAt : p.sentAt }));
+    const r = read({ samples: unpackSamples(data.samples), presentations: pres, cards: data.cards });
+    const truth = data.truth, rankOf = view.ranking.findIndex((x) => x.card === truth) + 1;
+    const agrees = r.guess === data.live.guess;
+    if (!agrees && data.frozen) failed++;
+    rows.push({
+      id: view.id, date: view.date, frozen: data.frozen, truth,
+      liveGuess: data.live.guess, hit: data.live.guess === truth, top2: rankOf > 0 && rankOf <= 2, rankOfTruth: rankOf || null,
+      rescored: r.guess, agrees,
+      bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, r.bySignal[k] === truth])),
+    });
+    console.log(`${agrees ? 'same' : data.frozen ? 'DIFF' : 'diff'}  ${view.id} ${view.date}  wrote ${truth}, I said ${data.live.guess}${agrees ? '' : `, re-scored now ${r.guess}`}${data.frozen ? '' : '  (pilot, before the freeze)'}`);
+  }
+  const n = rows.length, count = (fn) => rows.filter(fn).length;
+  const graded = rows.filter((r) => r.frozen);
+  const summary = {
+    checkedAt: new Date().toISOString(),
+    readings: n,
+    graded: { readings: graded.length, hits: graded.filter((r) => r.hit).length, top2: graded.filter((r) => r.top2).length, chance: { hit: graded.length / 6, top2: graded.length / 3 } },
+    all: { hits: count((r) => r.hit), top2: count((r) => r.top2), chance: { hit: n / 6, top2: n / 3 } },
+    rescoredAgree: count((r) => r.agrees),
+    bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, count((r) => r.bySignal[k])])),
+    rows,
+  };
+  fs.mkdirSync(path.join(ROOT, 'results'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, 'results', 'library.json'), JSON.stringify(summary, null, 1));
+  console.log(`\n${n} readings in the library (${graded.length} after the freeze). I named the card ${summary.all.hits} of ${n} times (chance ${summary.all.chance.hit.toFixed(1)}), top two ${summary.all.top2} (chance ${summary.all.chance.top2.toFixed(1)}). Re-scoring agrees on ${summary.rescoredAgree} of ${n}. Wrote results/library.json`);
+  if (failed) { console.error(`${failed} graded reading(s) re-score to a different card than I said live.`); process.exit(1); }
+}
+
+if (process.argv[2] === 'check') check(); else exportLibrary();

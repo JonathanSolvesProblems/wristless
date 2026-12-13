@@ -10,7 +10,7 @@ Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to
 
 ## How to run it
 
-Needs Node 20 or newer, Windows 11 (x64), macOS on Apple Silicon or Linux x64, and a webcam that gives 25 fps or more.
+Needs Node 22.9 or newer, Windows 11 (x64), macOS on Apple Silicon or Linux x64, and a webcam that gives 25 fps or more.
 
 ```bash
 git clone https://github.com/JonathanSolvesProblems/wristless
@@ -48,6 +48,23 @@ npm run rehearse
 
 Its readings go to `tmp/sim-sessions`, are marked `simulated`, and are never counted with real ones.
 
+To film the screen during each reading for a video, start it with `npm run start:broll`. Each reading is saved as `broll/<reading id>.mp4` (ffmpeg, the graphics card's encoder where there is one), from the settle screen through the reveal. It films the whole screen, so `broll/` stays out of git.
+
+## The library
+
+After the reveal, Wristless asks the player whether a stranger may try to read them. Readings whose players said yes go into a public library, where anyone can study a sheet and name the card before Wristless shows its answer:
+
+```bash
+npm run library   # copy the shared readings from tmp/sessions into library/
+npm run site      # build the library page into site/
+```
+
+Pushing `library/` publishes the page through GitHub Pages (`.github/workflows/pages.yml`). Each reading in the library carries its samples, packed, with times counted from the start of the reading. Anyone can score every one of them again with the same code and compare with what Wristless said live, before it knew the card:
+
+```bash
+npm run check
+```
+
 ### If it says "could not load packaged runtime ... smartspectra_capi.dll"
 
 On Windows 11 this is usually Smart App Control. The SmartSpectra SDK's DLLs are not code-signed (SDK 3.5.0), and with Smart App Control **On**, Windows refuses to load them (Windows error 4551). There is no per-file exception: the fix is Windows Security > App & browser control > Smart App Control > Off. Machines where it is Off or in evaluation mode, and macOS and Linux, are not affected.
@@ -67,6 +84,8 @@ npm run e2e
 ## Privacy
 
 The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers (signal values over time, the cards shown and when, the answer) on your laptop.
+
+A reading leaves the laptop only if its player says yes after the reveal, once they have told their card, and only when the library is exported and pushed. It carries the signals, the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. They can take it back until the next export. A rehearsal can never be shared.
 
 ## License
 

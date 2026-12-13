@@ -1,0 +1,41 @@
+// Builds the public library page into site/: the same page as the app (ui/), switched to
+// library mode, with the shared readings from library/. No camera, no key, no server.
+//
+//   node tools/build-site.js            -> site/   (GitHub Pages serves it, .github/workflows/pages.yml)
+//   py -m http.server -d site 4790     to look at it locally
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const UI = path.join(ROOT, 'ui');
+const LIB = path.join(ROOT, process.env.LIBRARY_DIR ?? 'library');
+const OUT = path.join(ROOT, process.env.SITE_DIR ?? 'site');
+
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.cpSync(UI, OUT, { recursive: true });
+
+const indexFile = path.join(OUT, 'index.html');
+let html = fs.readFileSync(indexFile, 'utf8');
+const swap = (from, to) => {
+  if (!html.includes(from)) throw new Error(`build-site: cannot find ${from.slice(0, 60)} in ui/index.html`);
+  html = html.replace(from, to);
+};
+swap('<html lang="en">', '<html lang="en" data-mode="library">');
+swap(/<meta name="description" content="[^"]*">/.exec(html)?.[0] ?? '<meta name="description"',
+  '<meta name="description" content="People thought of a card while Wristless read their breath and heartbeat through a webcam. Study their sheets and name their card before it does.">');
+fs.writeFileSync(indexFile, html);
+
+// the readings the page shows; the packed samples stay in the repository for re-scoring
+const out = path.join(OUT, 'library');
+fs.mkdirSync(out, { recursive: true });
+const files = fs.existsSync(LIB) ? fs.readdirSync(LIB).filter((f) => f.endsWith('.json')) : [];
+for (const f of files) fs.copyFileSync(path.join(LIB, f), path.join(out, f));
+if (!files.includes('index.json')) {
+  // no readings shared yet: an empty shelf, said plainly
+  const { CARDS, BUFFER, TIMING } = await import('../src/protocol.js');
+  fs.writeFileSync(path.join(out, 'index.json'), JSON.stringify({ cards: CARDS, buffer: BUFFER, timing: TIMING, readings: [] }));
+}
+fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+const n = JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8')).readings.length;
+console.log(`Built ${path.relative(ROOT, OUT)}/ with ${n} reading${n === 1 ? '' : 's'} on the shelf.`);

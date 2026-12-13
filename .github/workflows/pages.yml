@@ -1,0 +1,48 @@
+# The public library page (GitHub Pages): re-score every shared reading, then build the page.
+# A reading whose re-score disagrees with what Wristless said live (after the scoring freeze)
+# stops the deploy.
+name: Library page
+
+on:
+  push:
+    branches: [main]
+    paths: ['ui/**', 'library/**', 'src/**', 'tools/build-site.js', 'tools/library.js', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the reading-freeze tag decides which readings are graded
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Re-score every reading in the library
+        run: node tools/library.js check
+      - name: Build the page
+        run: node tools/build-site.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

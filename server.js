@@ -7,13 +7,14 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { exec } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startSensing, listCameras, sdkVersion } from './src/sense.js';
 import { CARDS, BUFFER, TIMING, makeSchedule } from './src/protocol.js';
 import { read } from './src/reader.js';
 import { buildSheet } from './src/sheet.js';
 import { startSimulated, parseDrops } from './src/simulate.js';
+import { publicView } from './src/public.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
@@ -32,8 +33,44 @@ const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0),
 if (SIM?.truth && !CARDS.some((c) => c.id === SIM.truth)) throw new Error(`SIM_TRUTH must be one of ${CARDS.map((c) => c.id).join(', ')}`);
 const cameras = () => (SIMULATE ? [{ id: -1, name: 'Simulated sensor' }] : listCameras());
 
+// BROLL=1 (`npm run start:broll`) films the screen during each reading into broll/<id>.mp4,
+// from the start through the reveal, for the demo video. The file stays on this laptop
+// (broll/ is not in git). It uses the graphics card's encoder so the reading keeps its frame rate.
+const BROLL = process.env.BROLL === '1' || process.argv.includes('--broll');
+const BROLL_DIR = path.join(ROOT, 'broll');
+const brolls = new Map();
+function startBroll(id) {
+  fs.mkdirSync(BROLL_DIR, { recursive: true });
+  const file = path.join(BROLL_DIR, `${id}.mp4`);
+  const codec = process.env.BROLL_CODEC ?? 'h264_nvenc';
+  const p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '30', '-i', 'desktop',
+    '-c:v', codec, ...(codec === 'h264_nvenc' ? ['-preset', 'p5', '-cq', '21'] : ['-preset', 'veryfast', '-crf', '20']), '-pix_fmt', 'yuv420p', '-t', '900', '-y', file], // never more than 15 minutes, even if this server dies
+  { stdio: ['pipe', 'ignore', 'pipe'] });
+  let err = '';
+  p.stderr.on('data', (d) => { err += d; });
+  p.on('error', (e) => console.log(`B-roll: could not start ffmpeg (${e.message}).`));
+  p.on('exit', (code) => console.log(code ? `B-roll: ffmpeg stopped with code ${code}. ${err.slice(-300)}` : `B-roll saved: ${path.relative(ROOT, file)}`));
+  console.log(`B-roll: filming the screen to ${path.relative(ROOT, file)}`);
+  return { stop() { if (p.exitCode != null) return; try { p.stdin.end('q'); } catch { /* already closed */ } setTimeout(() => { if (p.exitCode == null) p.kill(); }, 8000); } };
+}
+// a later call moves the stop: the reveal sets one a minute out, telling the card brings it closer
+function stopBroll(id, afterMs = 0) {
+  const b = brolls.get(id);
+  if (!b) return;
+  clearTimeout(b.timer);
+  b.timer = setTimeout(() => { brolls.delete(id); b.stop(); }, afterMs);
+}
+
 const clients = new Set();
-const send = (obj) => { const line = `data: ${JSON.stringify(obj)}\n\n`; for (const c of clients) c.write(line); };
+// Every event the page acts on is also written into the reading with its time, so a saved
+// reading can be replayed screen by screen (ui/replay.js). Camera frames are never kept, and
+// the 'live' lines are rebuilt from the saved samples instead of stored twice.
+const LOGGED = new Set(['settle', 'validation', 'reading', 'card', 'blank', 'hold', 'resume', 'progress']);
+const send = (obj) => {
+  const line = `data: ${JSON.stringify(obj)}\n\n`;
+  for (const c of clients) c.write(line);
+  if (session && LOGGED.has(obj.type)) session.log.push([Date.now(), obj]);
+};
 
 let session = null; // the reading in progress
 let simRuns = 0; // simulated readings started since the server started
@@ -51,7 +88,7 @@ async function stopSession(reason) {
   for (const t of s.timers) clearTimeout(t);
   s.timers = [];
   if (s.handle) { const h = s.handle; s.handle = null; await h.stop().catch(() => {}); }
-  if (reason) { s.aborted = reason; save(s); session = null; send({ type: 'aborted', reason }); }
+  if (reason) { s.aborted = reason; save(s); session = null; stopBroll(s.id); send({ type: 'aborted', reason }); }
 }
 
 function startReading({ cameraIndex = 0, player = '' }) {
@@ -66,7 +103,7 @@ function startReading({ cameraIndex = 0, player = '' }) {
     id, player: String(player).slice(0, 40), sdk: sdkVersion(), camera: cam.name, seed,
     cards: CARDS.map((c) => c.id), timing: TIMING, startedAt: Date.now(),
     schedule: makeSchedule({ seed }), presentations: [], samples: [], validation: [], errors: [], status: [],
-    timers: [], handle: null, phase: 'settle',
+    log: [], fps: [], timers: [], handle: null, phase: 'settle',
   };
   // the simulated player's card stays out of the file until it is entered like a real one
   let simTruth = null;
@@ -104,8 +141,9 @@ function startReading({ cameraIndex = 0, player = '' }) {
     },
     onStatus: (st) => s.status.push({ t: Date.now(), st }),
     onError: (e) => { s.errors.push({ t: Date.now(), ...e }); send({ type: 'sdkError', ...e }); },
-    onFps: (f) => { fps = f; },
+    onFps: (f) => { fps = f; if (s.fps.length < 2000) s.fps.push([Date.now(), f]); },
   });
+  if (BROLL) brolls.set(id, startBroll(id));
 
   // Settle: at least settleMs, then until the signals have flowed cleanly for SETTLE_CLEAN_MS.
   const settleUntil = Date.now() + TIMING.settleMs;
@@ -130,6 +168,7 @@ function startReading({ cameraIndex = 0, player = '' }) {
 // come back, so a card shown then would be wasted.
 const FACE_TROUBLE = new Set([1, 2, 7, 17]);
 const SETTLE_CLEAN_MS = 8000;
+const SHOWN_LATE_MS = 1500; // a page that reports a card later than this was not showing it
 function healthy(s, now = Date.now()) {
   return now - (s.arrival.ap ?? 0) < 3000
     && now - (s.arrival.chest ?? 0) < 3000
@@ -214,6 +253,7 @@ async function finish(s) {
   s.phase = 'answered';
   save(s); // the answer is on disk before the player is asked for their card
   session = null;
+  stopBroll(s.id, 60000); // keep filming through the reveal, or until the card is told
   send({ type: 'answer', id: s.id, guess: answer.guess, ranking: answer.ranking, margin: answer.margin, bySignal: answer.bySignal, lykkenGuess: answer.lykkenGuess, voids: answer.voids, signal: answer.signal, sheet: s.sheet });
 }
 
@@ -226,10 +266,27 @@ function recordTruth(id, card) {
   if (!CARDS.some((c) => c.id === card)) throw new Error('Unknown card.');
   s.truth = { card, at: Date.now() };
   fs.writeFileSync(f, JSON.stringify(s));
+  stopBroll(id, 10000); // the verdict lands, then the filming stops
   return { hit: s.answer.guess === card, topTwo: s.answer.ranking.slice(0, 2).some((r) => r.card === card), rankOfTruth: s.answer.ranking.findIndex((r) => r.card === card) + 1 };
 }
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json' };
+
+// The public library takes a reading only when its player says so, after they have seen
+// the answer and told their card (so a stranger can check me against it). The first name
+// goes with it only if they tick that too. Until the library is next built, they can
+// change their mind.
+function setShare(id, { share, withName }) {
+  if (!/^[\w-]+$/.test(id)) throw new Error('Bad reading id.');
+  const f = sessionFile(id);
+  if (!fs.existsSync(f)) throw new Error('No such reading.');
+  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
+  if (s.simulated) throw new Error('A rehearsal stays out of the library: its signals are made up.');
+  if (!s.truth) throw new Error('Tell me your card first, so whoever reads this can check me.');
+  s.share = share ? { at: Date.now(), withName: !!withName && !!s.player } : null;
+  fs.writeFileSync(f, JSON.stringify(s));
+  return { shared: !!s.share, withName: !!s.share?.withName };
+}
 
 // A saved reading as the reveal shows it: no raw samples, no video, nothing but the
 // answer, the sheet and (once told) the card the player wrote.
@@ -239,8 +296,7 @@ function publicReading(id) {
   if (!fs.existsSync(f)) throw new Error('No such reading.');
   const s = JSON.parse(fs.readFileSync(f, 'utf8'));
   if (!s.answer) throw new Error('This reading has no answer yet.');
-  const sheet = s.sheet ?? buildSheet({ samples: s.samples, presentations: (s.presentations ?? []).filter(Boolean), rows: s.rows ?? [], guess: s.answer.guess });
-  return { id: s.id, simulated: !!s.simulated, player: s.player || null, cards: s.cards, guess: s.answer.guess, ranking: s.answer.ranking, margin: s.answer.margin, bySignal: s.answer.bySignal, voids: s.answer.voids, sheet, truth: s.truth?.card ?? null };
+  return publicView(s);
 }
 
 function body(req) {
@@ -263,11 +319,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/shown') {
       const b = await body(req);
       const p = session?.presentations?.[b.i];
-      if (p && Number.isFinite(b.t)) p.shownAt = b.t;
+      // First report wins, and only if it is plausible: a second open tab, or a tab that
+      // was in the background, reports late and would move the card's onset.
+      if (p && !Number.isFinite(p.shownAt) && Number.isFinite(b.t) && b.t >= p.sentAt - 50 && b.t <= p.sentAt + SHOWN_LATE_MS) p.shownAt = b.t;
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/abort') { await stopSession('stopped by player'); return json(res, 200, { ok: true }); }
     if (req.method === 'POST' && url.pathname === '/api/truth') { const b = await body(req); return json(res, 200, recordTruth(b.id, b.card)); }
+    if (req.method === 'POST' && url.pathname === '/api/share') { const b = await body(req); return json(res, 200, setShare(String(b.id ?? ''), b)); }
     if (req.method === 'GET' && url.pathname.startsWith('/api/readings/')) return json(res, 200, publicReading(decodeURIComponent(url.pathname.slice('/api/readings/'.length))));
     if (DESIGN && req.method === 'POST' && url.pathname === '/api/design/emit') { send(await body(req)); return json(res, 200, { ok: true }); }
     // static files from ui/
@@ -286,11 +345,16 @@ server.listen(PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PORT}/`;
   console.log(SIMULATE
     ? `Wristless is running at ${url} on a SIMULATED sensor (no camera, no key). Readings go to ${path.relative(ROOT, READINGS)}.`
-    : `Wristless is running at ${url} (SmartSpectra SDK ${sdkVersion()}${KEY ? '' : ', no API key: add PRESAGE_API_KEY to .env'})`);
+    : `Wristless is running at ${url} (SmartSpectra SDK ${sdkVersion()}${KEY ? '' : ', no API key: add PRESAGE_API_KEY to .env'})${BROLL ? '. Filming the screen into broll/ during each reading.' : ''}`);
   if (!process.env.NO_OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
     exec(cmd);
   }
 });
 
-process.on('SIGINT', async () => { await stopSession('server stopped'); process.exit(0); });
+process.on('SIGINT', async () => {
+  await stopSession('server stopped');
+  const filming = brolls.size;
+  for (const b of brolls.values()) { clearTimeout(b.timer); b.stop(); }
+  setTimeout(() => process.exit(0), filming ? 2000 : 0); // let ffmpeg close its file
+});

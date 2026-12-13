@@ -314,11 +314,11 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
   return { canvas: c, cssH };
 }
 
-function paintSheet({ animate }) {
-  const canvas = $('sheet'); if (!sheetState) return;
+function paintSheet({ animate, canvas = $('sheet'), state = sheetState }) {
+  if (!state) return;
   const cssW = canvas.clientWidth || canvas.parentElement.clientWidth;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const flat = drawSheetFlat(cssW, dpr, sheetState);
+  const flat = drawSheetFlat(cssW, dpr, state);
   canvas.style.height = `${flat.cssH}px`;
   canvas.width = flat.canvas.width; canvas.height = flat.canvas.height;
   const ctx = canvas.getContext('2d');
@@ -350,6 +350,9 @@ function paintSheet({ animate }) {
 // drawn heavier and ringed where it moved most, with what it did written beside it.
 const TELL_LINE = { chestSuppression: 'breath', bellySuppression: 'breath', heartSlowing: 'heart', skinRise: 'skin', blinkHold: 'blinks' };
 const TELL_NOTE = { breath: 'your breathing goes quiet', heart: 'your heart slows', skin: 'your skin response rises', blinks: 'you stop blinking' };
+// The library page shows other people's readings: the same words, said about them.
+const LIBRARY = document.documentElement.dataset.mode === 'library';
+const third = (t) => (LIBRARY ? t.replace(/\bYour\b/g, 'Their').replace(/\byour\b/g, 'their').replace(/\bYou\b/g, 'They').replace(/\byou\b/g, 'they') : t);
 
 function drawMoment(cssW, dpr, { sheet, guess }) {
   const tell = sheet.tell, pass = sheet.passes.find((p) => p.series === tell.series);
@@ -432,7 +435,7 @@ function drawMoment(cssW, dpr, { sheet, guess }) {
   else if (lead === 'breath') { const i = Math.round((tell.at + 6500) / sheet.binMs); if (pass.breath[i] != null) at = [xOf(i * sheet.binMs), yIn(bands.breath, pass.breath[i])]; }
   else if (lead === 'blinks') at = [xOf(tell.at + 7500), bot - 4];
   if (at) {
-    const [px, py] = at, note = TELL_NOTE[lead];
+    const [px, py] = at, note = third(TELL_NOTE[lead]);
     n.font = `800 ${narrow ? 13 : 15}px Besley`; n.textBaseline = 'middle';
     // the note sits in the lane, a stem dropping from it to the ring
     const nw = n.measureText(note).width, up = lane < py;
@@ -474,29 +477,57 @@ let momentRun = 0;
 
 // The whole sheet turns on its drum and unrolls when it comes into view, not before.
 let sheetSeen = null;
-function armSheet() {
+function armSheet(canvas = $('sheet'), state = sheetState) {
   sheetSeen?.disconnect(); sheetSeen = null;
-  paintSheet({ animate: false });
-  if (REDUCED || !('IntersectionObserver' in window) || !sheetState) return;
+  paintSheet({ animate: false, canvas, state });
+  if (REDUCED || !('IntersectionObserver' in window) || !state) return;
   sheetSeen = new IntersectionObserver((es) => {
     if (!es.some((e) => e.isIntersecting)) return;
-    sheetSeen.disconnect(); sheetSeen = null; paintSheet({ animate: true });
+    sheetSeen.disconnect(); sheetSeen = null; paintSheet({ animate: true, canvas, state });
   }, { threshold: 0.4 });
-  sheetSeen.observe($('sheet'));
+  sheetSeen.observe(canvas);
+}
+
+// ---------- the library question ----------
+// Asked only once the card is told, never ticked for the player, never asked of a rehearsal.
+let readingSim = false, readingPlayer = '';
+function showShare(state) {
+  const box = $('share');
+  box.classList.toggle('hidden', state === 'off' || readingSim);
+  if (state === 'off' || readingSim) return;
+  const shared = state === 'shared';
+  $('share-ask').classList.toggle('hidden', shared);
+  $('share-yes').classList.toggle('hidden', shared);
+  $('share-name-row').classList.toggle('hidden', shared || !readingPlayer);
+  $('share-name-label').textContent = `Put my first name, ${readingPlayer}, on it`;
+  $('share-done').classList.toggle('hidden', !shared);
+  $('share-said').textContent = shared ? 'Added. It goes up the next time the library is built. Changed your mind before then?' : '';
+}
+async function setShared(share) {
+  try {
+    await post('/api/share', { id: readingId, share, withName: share && $('share-name').checked });
+    showShare(share ? 'shared' : 'ask');
+    if (!share) $('share-yes').focus({ preventScroll: true });
+  } catch (e) { $('share-said').textContent = e.message; $('share-done').classList.remove('hidden'); }
 }
 
 // ---------- the reveal ----------
-function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth }) {
+function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, visitor }) {
   readingId = id;
+  readingSim = !!(simulated ?? config.simulated);
+  readingPlayer = (player ?? (LIBRARY ? '' : $('player').value) ?? '').trim();
+  $('share-name').checked = false;
+  showShare(truth && !LIBRARY ? (shared ? 'shared' : 'ask') : 'off');
   sheetState = sheet?.passes?.length ? { sheet, guess, truth: truth ?? null } : null;
   const c = guess ? byId(guess) : null;
+  $('answer-lead').textContent = LIBRARY ? 'I named the' : 'Your card is the';
   $('answer-card').replaceChildren(...(c ? [cardEl(c, 'big deal')] : []));
   // "of Hearts" stays together, so a narrow line breaks after the rank
   $('answer-lead').classList.toggle('hidden', !c);
   $('answer-name').textContent = c ? c.name.replace(/ (\S+)$/, ' $1') : "I couldn't read you this time";
   const tell = sheet?.tell;
-  $('tell').textContent = tell ? `At ${tell.clock}, ${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}` : '';
-  $('moment').setAttribute('aria-label', tell ? `The seventeen seconds around that moment, enlarged from the sheet: your breathing, heart rate and skin response before and after the ${c.name} came up.` : '');
+  $('tell').textContent = tell ? third(`At ${tell.clock}, ${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}`) : '';
+  $('moment').setAttribute('aria-label', tell ? third(`The seventeen seconds around that moment, enlarged from the sheet: your breathing, heart rate and skin response before and after the ${c.name} came up.`) : '');
   document.querySelector('#answer .evidence').classList.toggle('hidden', !sheetState);
   $('verdict').replaceChildren();
   $('truth-ask').classList.toggle('hidden', !!truth);
@@ -537,19 +568,22 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth }) {
   }));
   show('answer');
   requestAnimationFrame(() => { paintMoment({ animate: true }); armSheet(); });
-  if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth);
+  if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth, visitor);
 }
 
-function verdict(r, card) {
+// visitor: on the library page, the card the person at home named before I showed mine
+function verdict(r, card, visitor = null) {
   const v = $('verdict'); v.replaceChildren();
   const s = document.createElement('span'); s.className = 'sub';
+  const who = LIBRARY ? readingPlayer || 'They' : 'You';
   if (r.hit) {
     v.append('I was right');
-    s.textContent = `You wrote the ${byId(card).name}.`;
+    s.textContent = `${who} wrote the ${byId(card).name}.`;
   } else {
     v.append('I missed');
-    s.textContent = `You wrote the ${byId(card).name}${r.rankOfTruth ? `, my ${ORD[r.rankOfTruth] ?? r.rankOfTruth} guess of six` : ''}. Its moments are marked in black on the sheet.`;
+    s.textContent = `${who} wrote the ${byId(card).name}${r.rankOfTruth ? `, my ${ORD[r.rankOfTruth] ?? r.rankOfTruth} guess of six` : ''}. Its moments are marked in black on the sheet.`;
   }
+  if (visitor) s.textContent += visitor === card ? (r.hit ? ' You named it too.' : ' You named it, so you read them better than I did.') : ` You named the ${byId(visitor).name}.`;
   v.append(s);
 }
 
@@ -558,6 +592,7 @@ async function tellTruth(card) {
     const r = await post('/api/truth', { id: readingId, card });
     $('truth-ask').classList.add('hidden');
     verdict(r, card);
+    showShare('ask');
     if (sheetState) { sheetState.truth = card; paintSheet({ animate: false }); }
   } catch (e) { $('verdict').textContent = e.message; }
 }
@@ -671,7 +706,109 @@ function rehearsal() {
   document.body.prepend(el);
 }
 
+// ---------- the library: other people's readings, for someone at home to read ----------
+// The shelf lists who was read and when, never who I got right. A visitor picks a card from
+// the bare sheet before I show mine; their guesses stay in this tab only.
+let shelf = [], current = null;
+const readings = new Map();
+const GUESSES = 'wristless-guesses';
+const guesses = () => { try { return JSON.parse(sessionStorage.getItem(GUESSES) ?? '{}'); } catch { return {}; } };
+const sitter = (r) => r.player || 'A sitter';
+const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+async function loadReading(id) {
+  if (!readings.has(id)) {
+    const r = await fetch(`library/${encodeURIComponent(id)}.json`);
+    if (!r.ok) throw new Error('That reading is not in the library.');
+    readings.set(id, await r.json());
+  }
+  return readings.get(id);
+}
+
+function showShelf() {
+  const g = guesses();
+  $('shelf').replaceChildren(...shelf.map((r) => {
+    const li = document.createElement('li');
+    const no = document.createElement('span'); no.className = 'no'; no.textContent = r.n;
+    const b = document.createElement('button'); b.className = 'plain'; b.textContent = sitter(r);
+    b.onclick = () => openGuess(r.id);
+    const when = document.createElement('span'); when.className = 'when'; when.textContent = day(r.date);
+    li.append(no, b, when);
+    const mine = g[r.id];
+    if (mine) {
+      const d = document.createElement('p'); d.className = 'done';
+      d.textContent = `${mine.you === mine.truth ? 'You named it' : 'You missed'}. ${mine.me === mine.truth ? (mine.you === mine.truth ? 'So did I.' : 'I named it.') : (mine.you === mine.truth ? 'I missed.' : 'I missed too.')}`;
+      li.append(d);
+    }
+    return li;
+  }));
+  $('shelf-empty').classList.toggle('hidden', shelf.length > 0);
+  $('shelf').classList.toggle('hidden', !shelf.length);
+  const done = shelf.filter((r) => g[r.id]);
+  const next = shelf.find((r) => !g[r.id]) ?? shelf[0];
+  $('next-sheet').classList.toggle('hidden', !shelf.length);
+  $('next-sheet').textContent = !done.length ? 'Read the first sheet' : done.length < shelf.length ? 'Read the next sheet' : 'Read the first sheet again';
+  $('next-sheet').onclick = () => next && openGuess(next.id);
+  const you = done.filter((r) => g[r.id].you === g[r.id].truth).length, me = done.filter((r) => g[r.id].me === g[r.id].truth).length;
+  $('tally').textContent = done.length ? `So far you named ${you} of ${done.length}. I named ${me} of ${done.length}.` : '';
+}
+
+async function openGuess(id) {
+  try { current = await loadReading(id); } catch (e) { $('tally').textContent = e.message; return; }
+  $('guess-title').textContent = `Which card did ${current.player || 'they'} write?`;
+  $('guess-cards').replaceChildren(...config.cards.map((x) => {
+    const el = cardEl(x, 'small', 'button');
+    el.onclick = () => guessCard(x.id);
+    return el;
+  }));
+  history.replaceState(null, '', `?reading=${encodeURIComponent(id)}`);
+  show('guess');
+  // the bare sheet: no card of mine marked, no moment shaded
+  requestAnimationFrame(() => armSheet($('guess-sheet'), { sheet: { ...current.sheet, tell: null }, guess: null, truth: null }));
+}
+
+function guessCard(card) {
+  const g = guesses();
+  g[current.id] = { you: card, me: current.guess, truth: current.truth };
+  try { sessionStorage.setItem(GUESSES, JSON.stringify(g)); } catch { /* private window: the tally just resets */ }
+  renderAnswer({ ...current, visitor: card });
+}
+
+function backToShelf() {
+  history.replaceState(null, '', location.pathname);
+  showShelf();
+  show('intro');
+  // back where they left: the shelf, with the tally just updated
+  document.querySelector('.library').scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' });
+}
+
+async function initLibrary() {
+  const idx = await (await fetch('library/index.json')).json();
+  config = { cards: idx.cards, buffer: idx.buffer, timing: idx.timing, cameras: [], hasKey: false, simulated: false };
+  shelf = idx.readings ?? [];
+  fan();
+  $('how-read').textContent = 'How I read them';
+  document.querySelectorAll('.how-text p').forEach((p) => { p.textContent = third(p.textContent); });
+  document.querySelectorAll('.to-shelf').forEach((b) => { b.onclick = backToShelf; });
+  showShelf();
+  const rid = new URLSearchParams(location.search).get('reading');
+  if (rid && shelf.some((r) => r.id === rid)) openGuess(rid);
+}
+
+function repaintOnResize() {
+  let t = 0;
+  addEventListener('resize', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      if ($('answer').classList.contains('active')) { momentRun++; paintMoment({ animate: false }); sheetSeen?.disconnect(); sheetSeen = null; paintSheet({ animate: false }); }
+      if ($('guess').classList.contains('active') && current) { sheetSeen?.disconnect(); sheetSeen = null; paintSheet({ animate: false, canvas: $('guess-sheet'), state: { sheet: { ...current.sheet, tell: null }, guess: null, truth: null } }); }
+    }, 150);
+  });
+}
+
 async function init() {
+  repaintOnResize();
+  if (LIBRARY) { await initLibrary(); return; }
   config = await (await fetch('/api/config')).json();
   if (config.simulated) rehearsal();
   fan();
@@ -698,9 +835,9 @@ async function init() {
     catch (e) { $('intro-msg').textContent = e.message; $('start').disabled = false; }
   };
   document.querySelectorAll('[data-stop]').forEach((b) => { b.onclick = () => post('/api/abort').catch(() => {}); });
+  $('share-yes').onclick = () => setShared(true);
+  $('share-undo').onclick = () => setShared(false);
   $('again').onclick = () => { $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
-  let resizeT = 0;
-  addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if ($('answer').classList.contains('active')) { momentRun++; paintMoment({ animate: false }); sheetSeen?.disconnect(); sheetSeen = null; paintSheet({ animate: false }); } }, 150); });
   // a saved reading, replayed: /?reading=<id>
   const rid = new URLSearchParams(location.search).get('reading');
   if (rid) {

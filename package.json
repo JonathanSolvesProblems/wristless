@@ -6,15 +6,19 @@
   "license": "MIT",
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": ">=22.9"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
+    "start:broll": "node --env-file-if-exists=.env server.js --broll",
     "camtest": "node --env-file-if-exists=.env tools/camtest.js",
     "rehearse": "node server.js --simulate",
     "e2e": "node tools/e2e-sim.js",
-    "results": "node tools/score.js readings summary",
+    "results": "node tools/score.js tmp/sessions summary",
     "pilot": "node tools/score.js tmp/sessions pilot",
+    "library": "node tools/library.js",
+    "check": "node tools/library.js check",
+    "site": "node tools/build-site.js",
     "test": "node --test"
   },
   "dependencies": {

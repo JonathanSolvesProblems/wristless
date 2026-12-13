@@ -27,12 +27,24 @@
         <picture><source srcset="plates/fig109-dark.webp" media="(prefers-color-scheme: dark)"><img src="plates/fig109.webp" width="1400" height="655" alt="Engraving from 1878: Marey's direct sphygmograph laced to an upturned wrist with three cords, its stylus writing the pulse on a smoked strip."></picture>
         <figcaption>In 1878, writing a pulse on paper meant lacing this to the wrist. I only need to see your face.</figcaption>
       </figure>
-      <div class="patter">
+      <div class="patter library-only">
+        <h2>Now you read them</h2>
+        <p>Each person in my library wrote one of these six cards on a scrap of paper, sat back in front of a laptop's camera and watched the cards pass three times. I named a card from their breath, their heartbeat and their skin.</p>
+        <p>Here are their sheets, the same ones I read. Find their card before I tell you mine.</p>
+      </div>
+      <div class="library library-only">
+        <ol id="shelf" class="shelf"></ol>
+        <p id="shelf-empty" class="hidden">No one has been read for the library yet.</p>
+        <button id="next-sheet" class="action">Read the first sheet</button>
+        <p id="tally" class="tally" aria-live="polite"></p>
+        <p class="yourself">To be read yourself, you need a webcam and a free Presage key. The code and the steps are on <a href="https://github.com/JonathanSolvesProblems/wristless">GitHub</a>, and so is every reading here, for anyone who wants to score them again.</p>
+      </div>
+      <div class="patter live-only">
         <h2 id="how-title">Before the cards pass</h2>
         <p>Write one of these six cards on a scrap of paper and keep it out of sight. Sit back, so the camera sees your face and the top of your chest.</p>
         <p>The cards pass three times. When yours comes up, give nothing away. Stay still and quiet, and let me do the work.</p>
       </div>
-      <div class="form">
+      <div class="form live-only">
         <label class="field">Your first name, for the record (optional) <input id="player" maxlength="40" autocomplete="off"></label>
         <label class="field" id="camera-field">Camera <select id="camera"></select></label>
         <p class="field camera-one hidden" id="camera-one"></p>
@@ -86,6 +98,22 @@
     </div>
   </section>
 
+  <section id="guess" class="screen" aria-labelledby="guess-title">
+    <header class="guess-head">
+      <h2 id="guess-title">Which card did they write?</h2>
+      <p class="lede">This is the sheet I read: one strip for each pass, every card marked where it came up. Look for the card where the breathing goes quiet, the heart slows or the skin response rises, pass after pass.</p>
+    </header>
+    <figure class="evidence">
+      <canvas id="guess-sheet" role="img" aria-label="The sheet from the drum: one strip per pass, the player's breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
+      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
+    </figure>
+    <div class="guess-pick">
+      <p>Your guess. Once you pick, I'll show you mine and the card they wrote.</p>
+      <div id="guess-cards" class="row small"></div>
+    </div>
+    <button class="plain to-shelf">Back to the library</button>
+  </section>
+
   <section id="answer" class="screen" aria-labelledby="answer-title">
     <div class="reveal">
       <div id="answer-card"></div>
@@ -106,6 +134,12 @@
         <button id="truth-yes" class="action">Yes, that's my card</button>
         <button id="truth-no" class="plain">No, let me pick again</button>
       </div>
+    </div>
+    <div id="share" class="share hidden">
+      <p id="share-ask">Would you let a stranger try to read you? Say yes and this reading joins the library on my public page, where anyone can study your sheet and name your card before I show them mine. It carries the signals behind these lines, when each card came up, my answer and the card you wrote. No video, and nothing else about you.</p>
+      <label class="consent hidden" id="share-name-row"><input type="checkbox" id="share-name"> <span id="share-name-label"></span></label>
+      <button id="share-yes" class="plain">Yes, add my reading to the library</button>
+      <p id="share-done" class="hidden" aria-live="polite"><span id="share-said"></span> <button id="share-undo" class="plain">Take it back</button></p>
     </div>
     <figure class="evidence">
       <p class="sheet-lead">The whole sheet off the drum, one strip for each pass.</p>
@@ -132,7 +166,8 @@
         </div>
       </div>
     </section>
-    <button id="again" class="plain">Read someone else</button>
+    <button id="again" class="plain live-only">Read someone else</button>
+    <button class="plain to-shelf library-only">Back to the library</button>
     <footer class="colophon">
       <p>Built by Jonathan Andrei, who wanted Washington Irving Bishop's trick without holding anyone's wrist. More of what I build at <a href="https://jonathansolvesproblems.com">jonathansolvesproblems.com</a>.</p>
     </footer>

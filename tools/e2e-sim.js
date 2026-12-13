@@ -78,7 +78,11 @@ try {
           events.push({ ...ev, at: Date.now() });
           if (ev.type === 'card') {
             log(`card ${ev.i + 1} of ${ev.of}: ${ev.card} (pass ${ev.series})`);
-            request('POST', '/api/shown', { i: ev.i, t: Date.now() + 33 }).catch(() => {});
+            // card 2 first gets a report from a "background tab", 5 s late, which must be ignored;
+            // every card then gets the right one, and a second copy of it, which must not replace it
+            const shown = () => request('POST', '/api/shown', { i: ev.i, t: Date.now() + 33 }).catch(() => {});
+            const late = ev.i === 1 ? request('POST', '/api/shown', { i: ev.i, t: Date.now() + 5000 }).catch(() => {}) : Promise.resolve();
+            late.then(shown).then(() => setTimeout(() => request('POST', '/api/shown', { i: ev.i, t: Date.now() + 900 }).catch(() => {}), 200));
           } else if (ev.type === 'answer') { answer = ev; resolve(ev); } else if (ev.type === 'aborted') reject(new Error(`aborted: ${ev.reason}`));
           else if (ev.type !== 'blank') log(`${ev.type}${ev.hint ? `: ${ev.hint}` : ''}${ev.code != null ? ` ${ev.code}` : ''}`);
         }
@@ -103,6 +107,11 @@ try {
   const passes = [1, 2, 3].map((n) => cards.filter((c) => c.series === n).length);
   check('three passes shown', passes.every((n) => n >= 6), `cards per pass ${passes.join(', ')}`);
   check('every card reported as shown', before.presentations.filter(Boolean).every((p) => Number.isFinite(p.shownAt) && p.shownAt > p.sentAt));
+  const spread = before.presentations.filter(Boolean).map((p) => p.shownAt - p.sentAt);
+  check('late and repeated reports do not move a card', Math.max(...spread) < 400, `shown ${Math.min(...spread)} to ${Math.max(...spread)} ms after sending`);
+  const logged = (before.log ?? []).map(([, e]) => e.type);
+  // the sensor may report the face before the settle screen opens, so validations can come first
+  check('the reading keeps its own event log for replay', logged.find((t) => t !== 'validation') === 'settle' && logged.includes('reading') && logged.filter((t) => t === 'card').length === before.presentations.filter(Boolean).length && !logged.includes('live'), `${logged.length} events`);
   const settleAt = events.find((e) => e.type === 'settle')?.at, readingAt = events.find((e) => e.type === 'reading')?.at;
   check('settled no sooner than the protocol allows', settleAt && readingAt - settleAt >= before.timing.settleMs - 250, readingAt && `${((readingAt - settleAt) / 1000).toFixed(1)} s of settle`);
   if (DROP) {
@@ -119,7 +128,9 @@ try {
   const after = JSON.parse(fs.readFileSync(file, 'utf8'));
   check('truth written after the answer', after.truth.at > after.answer.savedAt);
   const pub = await request('GET', `/api/readings/${encodeURIComponent(id)}`);
-  check('public reading marked simulated, no raw samples', pub.body.simulated === true && pub.body.truth === TRUTH && !('samples' in pub.body));
+  check('public reading marked simulated, no raw samples', pub.body.simulated === true && pub.body.truth === TRUTH && !('samples' in pub.body) && pub.body.shared === false);
+  const share = await request('POST', '/api/share', { id, share: true });
+  check('a rehearsal cannot go into the public library', share.status === 400, share.body.error);
 
   // re-score: the real summary must ignore it, the simulated one must count it
   const real = execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e-real'], { cwd: ROOT, encoding: 'utf8' });
