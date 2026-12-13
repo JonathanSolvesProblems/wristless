@@ -5,7 +5,7 @@
 // Starts server.js with SIMULATE=1, opens the event stream as the page does, starts a
 // reading, reports each card as shown (as the page does), waits for the answer, checks the
 // answer is on disk before the card is entered, enters the card, and re-scores the saved
-// file with tools/score.js. Takes the protocol's real time: about six minutes.
+// file with tools/score.js. Takes the protocol's real time: about seven minutes.
 // Exit code 0 only if every check passes. Nothing here touches tmp/sessions or results/.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -61,11 +61,34 @@ try {
   const cfg = await waitUp();
   check('config says simulated, needs no key', cfg.body.simulated === true && cfg.body.hasKey === true, cfg.body.cameras.join(', '));
 
+  const page = await new Promise((res) => http.get(`${base}/watch`, (r) => { let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => res({ status: r.statusCode, body: d })); }));
+  check("the watchers' chart is served at /watch", page.status === 200 && page.body.includes('id="chart"'));
+
+  // a watcher's screen, open the whole time: it sees every card and the skin trace, and never reports a card shown
+  const watched = { cards: 0, skin: 0, holds: [], erased: null };
+  const watcher = http.get(`${base}/api/events?role=watch`, (r) => {
+    let buf = '';
+    r.on('data', (c) => {
+      buf += c;
+      let k;
+      while ((k = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, k); buf = buf.slice(k + 2);
+        if (!chunk.startsWith('data: ')) continue;
+        const ev = JSON.parse(chunk.slice(6));
+        if (ev.type === 'card') watched.cards++;
+        else if (ev.type === 'live' && ev.skin?.length) watched.skin++;
+        else if (ev.type === 'hold') watched.holds.push(ev.lost);
+        else if (ev.type === 'erased') watched.erased = ev.id;
+      }
+    });
+  });
+  watcher.on('error', () => {});
+
   // the event stream, as the page opens it
   const events = [];
-  let answer = null, lastCode = null;
+  let answer = null, lastCode = null, player = null;
   const gotAnswer = new Promise((resolve, reject) => {
-    http.get(`${base}/api/events`, (r) => {
+    player = http.get(`${base}/api/events`, (r) => {
       let buf = '';
       r.on('data', (c) => {
         buf += c;
@@ -121,6 +144,7 @@ try {
     check('the signal loss was caught (hold, or card marked and shown again)', holds + interrupted > 0 && (interrupted === 0 || retries > 0), `holds ${holds}, interrupted ${interrupted}, retries ${retries}, voids ${answer.voids.length}`);
   }
   check('sheet built for the reveal, three passes', before.sheet?.passes?.length === 3, `tell ${JSON.stringify(before.sheet?.tell)?.slice(0, 80)}`);
+  check("the watchers' chart got every card and the skin trace", watched.cards === cards.length && watched.skin > 20, `${watched.cards} cards, ${watched.skin} skin lines`);
 
   const truth = await request('POST', '/api/truth', { id, card: TRUTH });
   check('card entered', truth.status === 200, JSON.stringify(truth.body));
@@ -153,16 +177,30 @@ try {
   const foreign = await raw({ 'Content-Type': 'application/json', Origin: 'http://example.com' });
   check('a request from another site cannot start the camera', plain === 403 && foreign === 403, `text/plain ${plain}, other origin ${foreign}`);
 
-  // the player erases the reading: one line stays, and the miss or hit still counts
+  // the player erases the reading: a short record stays, and the miss or hit still counts
   const erase = await request('POST', '/api/erase', { id });
   const tomb = JSON.parse(fs.readFileSync(file, 'utf8'));
-  check('erasing leaves only the answer and the card', erase.status === 200 && tomb.erased && !('samples' in tomb) && !('player' in tomb) && tomb.answer.guess === answer.guess && tomb.truth.card === TRUTH, JSON.stringify(erase.body));
+  check('erasing keeps a short record: the answer and the card, no signals, no name', erase.status === 200 && tomb.erased && !('samples' in tomb) && !('player' in tomb) && tomb.answer.guess === answer.guess && tomb.truth.card === TRUTH, JSON.stringify(erase.body));
+  await new Promise((r) => setTimeout(r, 200));
+  check("the table's chart is told to wipe an erased reading", watched.erased === id);
   const gone = await request('GET', `/api/readings/${encodeURIComponent(id)}`);
   check('an erased reading cannot be opened again', gone.status === 400 && /erased/.test(gone.body.error), gone.body.error);
   execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e', '--simulated'], { cwd: ROOT, encoding: 'utf8' });
   const afterErase = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e.json'), 'utf8'));
   const t = afterErase.pilot;
   check('an erased reading still counts, with the answer said live', t.readings === 1 && t.erased === 1 && t.hits === (answer.guess === TRUTH ? 1 : 0));
+
+  // a watcher's screen is not the player's page: with only the chart open, the cards wait
+  player.destroy();
+  await new Promise((r) => setTimeout(r, 300));
+  const shownBefore = watched.cards;
+  watched.holds = [];
+  const second = await request('POST', '/api/start', { player: 'simulated' });
+  const until = Date.now() + 120000;
+  while (!watched.holds.length && Date.now() < until) await new Promise((r) => setTimeout(r, 500));
+  check('with only a watcher connected, no card is shown and the hold says the page is gone', second.status === 200 && watched.holds[0] === 'page' && watched.cards === shownBefore, `hold ${watched.holds[0] ?? 'none'}, cards ${watched.cards - shownBefore}`);
+  await request('POST', '/api/abort', {});
+  watcher.destroy();
   console.log(`\nSimulated player wrote ${TRUTH}; Wristless named ${answer.guess} (rank of the true card ${truth.body.rankOfTruth}). The simulation only checks the pipeline; it says nothing about real people.`);
   done(checks.every((c) => c.ok) ? 0 : 1);
 } catch (e) {

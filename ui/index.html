@@ -43,12 +43,13 @@
         <h2 id="how-title">Before the cards pass</h2>
         <p>Write one of these six cards on a scrap of paper and keep it out of sight. Sit back, so the camera sees your face and the top of your chest.</p>
         <p>The cards pass three times, about five minutes in all. When yours comes up, give nothing away. Stay still and quiet, and let me do the work.</p>
+        <p>Friends watching? Sit them behind the laptop and open <a id="watch-link" href="/watch" target="_blank" rel="noopener">the chart for the table</a> on a second screen. They see your breath and pulse as each card comes up. You see only the cards.</p>
       </div>
       <div class="form live-only">
         <label class="field">Your first name, for the record (optional) <input id="player" maxlength="40" autocomplete="off"></label>
         <label class="field" id="camera-field">Camera <select id="camera"></select></label>
         <p class="field camera-one hidden" id="camera-one"></p>
-        <label class="consent"><input type="checkbox" id="consent"> <span>I agree to be read. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop. No video is saved or sent. The reading's numbers are saved on this laptop, and I can erase them after.</span></label>
+        <label class="consent"><input type="checkbox" id="consent"> <span>I agree to be read. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop. Anyone watching may see these signals live on a second screen. No video is saved or sent. The reading's numbers are saved on this laptop, and I can erase them after.</span></label>
         <button id="start" class="action">I've written my card down</button>
         <p id="intro-msg" class="msg" role="status"></p>
         <button id="erase-stopped" class="plain hidden">Erase what was recorded</button>
@@ -138,7 +139,7 @@
       </div>
     </div>
     <div id="share" class="share hidden">
-      <p id="share-ask">Would you let a stranger try to read you? Say yes and this reading joins the library on my public page, where anyone can study your sheet and name your card before I show them mine. It carries the signals behind these lines, when each card came up, my answer and the card you wrote. No video, and nothing else about you.</p>
+      <p id="share-ask">Would you let a stranger try to read you? Say yes and this reading joins the library on my public page, where anyone can study your sheet and name your card before I show them mine. It carries what I measured, as numbers over time: your pulse waveform and heart rate, your chest and belly breathing, the skin estimate, your blinks, when you talked, your expression scores and which way your head and eyes pointed. With them go when each card came up, my answer and the card you wrote. No video, no picture of your face, and nothing else about you.</p>
       <label class="consent hidden" id="share-name-row"><input type="checkbox" id="share-name"> <span id="share-name-label"></span></label>
       <button id="share-yes" class="plain">Yes, add my reading to the library</button>
       <p id="share-done" class="hidden" aria-live="polite"><span id="share-said"></span> <button id="share-undo" class="plain">Take it back</button></p>

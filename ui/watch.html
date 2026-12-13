@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="watch">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#25100e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f0ead7" media="(prefers-color-scheme: light)">
+<title>Wristless chart for the table</title>
+<meta name="description" content="The live chart of a Wristless reading, for the people watching: breathing, pulse and skin response, with every card marked as it comes up.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png">
+<link rel="preload" href="fonts/besley-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="watch">
+  <header class="watch-head">
+    <p class="watch-mark"><picture><source srcset="wordmark-ink.svg" media="(prefers-color-scheme: light)"><img class="wordmark" src="wordmark.svg" alt="Wristless" width="615" height="100"></picture></p>
+    <div class="watch-say">
+      <h1 id="watch-title">Watch their breath</h1>
+      <p id="watch-status" class="lede" aria-live="polite">No one is being read yet. When someone sits down, their breathing and pulse come up here.</p>
+    </div>
+    <div id="watch-card" class="watch-card" aria-live="off"></div>
+  </header>
+  <figure class="evidence watch-record">
+    <canvas id="chart" role="img" aria-label="The live chart: the player's breathing, pulse and skin response, scrolling, with each card marked where it came up"></canvas>
+    <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-pulse">pulse</span> <span class="key key-skin">skin response</span> <span id="watch-rate" class="watch-rate"></span></figcaption>
+  </figure>
+  <div class="watch-patter">
+    <p>Their card comes up once in every pass. When it does, people tend to breathe a little shallower, their heart slows a beat or two, and a few seconds later the skin response rises. I look for the card where that happens pass after pass. See if you can spot it before I name it.</p>
+    <p>Their screen shows only the cards, and they never see this chart. Keep quiet while the cards pass: they can hear you, and talking moves them more than any card.</p>
+  </div>
+  <footer class="colophon">
+    <p>Pulse, breathing and skin response by Presage SmartSpectra, read on this laptop.</p>
+    <p>Built by Jonathan Andrei, who wanted Washington Irving Bishop's trick without holding anyone's wrist. More of what I build at <a href="https://jonathansolvesproblems.com">jonathansolvesproblems.com</a>.</p>
+  </footer>
+</main>
+<script type="module" src="watch.js"></script>
+</body>
+</html>

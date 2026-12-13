@@ -15,6 +15,7 @@ Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to
 - **No camera, no key:** the [library](https://jonathansolvesproblems.github.io/wristless/). Pick a sheet, name the card, then see what Wristless said and what the player wrote.
 - **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A simulated sensor makes up the signals, and every screen says so.
 - **The real thing:** `npm start` with a Presage key and a webcam, below.
+- **For the people watching:** while a reading runs, http://127.0.0.1:4747/watch shows the player's breathing, pulse waveform and skin response live, every card marked as it comes up. Put it on a second screen behind the laptop: the player sees only the cards.
 - **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop, before any game code was written, is in [`results/sdk-notes.md`](results/sdk-notes.md).
 - **Checking the numbers yourself:** `npm run check` scores every published reading again and compares it with what Wristless said live.
 
@@ -42,7 +43,9 @@ Then:
 npm start
 ```
 
-Your browser opens at http://127.0.0.1:4747/. Pick a card, write it down, tick the consent box and press the button. A reading takes about five minutes. Each 30 seconds of live measurement uses one Presage credit.
+Your browser opens at http://127.0.0.1:4747/. Pick a card, write it down, tick the consent box and press the button. A reading takes about five minutes. Each 30 seconds of live measurement uses one Presage credit, so a reading uses about 11.
+
+If people are watching, open http://127.0.0.1:4747/watch on a second screen plugged into the same laptop (the server only answers on the laptop itself) and turn that screen away from the player. It is the examiner's chart: their breathing, pulse waveform and skin response scrolling at one speed, each card marked where it came up, and which pass it is.
 
 Check the camera and see which signals arrive, without the game:
 
@@ -62,7 +65,7 @@ To film the screen during each reading for a video, start it with `npm run start
 
 ## The library
 
-After the reveal, Wristless asks the player whether a stranger may try to read them. Readings whose players said yes go into a public library, where anyone can study a sheet and name the card before Wristless shows its answer:
+After the reveal, Wristless asks the player whether a stranger may try to read them. It asks only on the laptop the library is published from, marked by a file named `.library-owner` in the project folder (kept out of git); on any other clone the question never comes up, since the reading would have nowhere to go. Readings whose players said yes go into a public library, where anyone can study a sheet and name the card before Wristless shows its answer:
 
 ```bash
 npm run library           # copy the shared readings from tmp/sessions into library/
@@ -70,7 +73,7 @@ npm run publish-library   # put library/ on GitHub and rebuild the page
 npm run site              # or build the page locally into site/
 ```
 
-The library is published as the branch `library`: one commit holding only `library/`, replaced at every publish, so a reading its player takes back or erases is gone from GitHub at the next publish instead of staying in an old commit. `library/` is not part of `main`. The page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) is built from that branch by `.github/workflows/pages.yml`.
+The library is published as the branch `library`: one commit holding only `library/`, replaced at every publish, so a reading its player takes back or erases is gone from the branch at the next publish instead of staying in its history. Two limits I can't remove: GitHub can still serve an old commit for a while to anyone who has its exact id, and anyone who downloaded the library before keeps their copy. `library/` is not part of `main`. The page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) is built from that branch by `.github/workflows/pages.yml`.
 
 A library entry whose reading is no longer in `tmp/sessions` is kept, with a warning, because its player can no longer take it back from the reveal; `node tools/library.js --prune` removes such entries.
 
@@ -90,7 +93,7 @@ On Windows 11 this is usually Smart App Control. The SmartSpectra SDK's DLLs are
 npm test
 ```
 
-Run one full reading through the server's real HTTP path on the simulator, with a planted signal loss, and check every step (takes about six minutes):
+Run one full reading through the server's real HTTP path on the simulator, with a planted signal loss and a watcher's screen open, and check every step (takes about seven minutes). The last run is in [`results/e2e-sim-last-run.txt`](results/e2e-sim-last-run.txt):
 
 ```bash
 npm run e2e
@@ -98,15 +101,17 @@ npm run e2e
 
 ## Results
 
-`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file holds no names, no reading ids and no times of day.
+`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file holds no names, no reading ids and no times of day.
+
+The planted controls, readings where the player breaks a rule on purpose (talks, looks away, leans out) and Wristless must void those passes, are in [`results/controls.md`](results/controls.md), each expected outcome written down before the run.
 
 ## Privacy
 
 The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers (signal values over time, the cards shown and when, the answer) on your laptop, until the player erases it.
 
-"Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. One line stays: the card Wristless named and the card the player wrote, so an erased miss still counts as a miss in the results.
+"Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. A short record stays: when the reading started, Wristless's order of the six cards, the card the player wrote, and when each of those was saved. Nothing about the player's body, and an erased miss still counts as a miss in the results.
 
-A reading leaves the laptop only if its player says yes after the reveal, once they have told their card, and only when the library is published. It carries the signals, the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. It is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. Taking it back or erasing it removes it at the next publish (see "The library"). A rehearsal can never be shared.
+A reading leaves the laptop only if its player says yes after the reveal, once they have told their card, and only when the library is published. It carries every signal Wristless measured, as numbers over time (pulse waveform and heart rate, chest and belly breathing, the skin estimate, blinks, talking, expression scores, and which way the head and eyes pointed, as a few numbers rather than the face mesh), the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. It is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. Taking it back or erasing it removes it at the next publish (see "The library"). A rehearsal can never be shared.
 
 The server listens on 127.0.0.1 only and answers only its own page: a request from another website, or one that is not JSON, is refused, so no other page can start the camera.
 

@@ -1,17 +1,9 @@
 // Wristless page: shows the cards and the result; the server does the reading.
+import { PIPS, NIB, isRed, cardEl } from './cards.js';
+
 const $ = (id) => document.getElementById(id);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SVGNS = 'http://www.w3.org/2000/svg';
 
-// The four pips and the stylus nib, drawn once and used by the cards and the sheet (charter law 6).
-const PIPS = {
-  hearts: 'M50 90C47 85 38 77 26 66C12 54 4 44 4 30C4 16 14 6 27 6C37 6 45 12 50 21C55 12 63 6 73 6C86 6 96 16 96 30C96 44 88 54 74 66C62 77 53 85 50 90Z',
-  diamonds: 'M50 3C58 20 70 36 86 50C70 64 58 80 50 97C42 80 30 64 14 50C30 36 42 20 50 3Z',
-  spades: 'M50 4C56 16 70 28 82 38C92 46 97 54 97 63C97 75 88 83 77 83C68 83 60 78 55 71C56 82 60 90 68 96L32 96C40 90 44 82 45 71C40 78 32 83 23 83C12 83 3 75 3 63C3 54 8 46 18 38C30 28 44 16 50 4Z',
-  clubs: 'M50 8a19 19 0 1 1 0 38a19 19 0 1 1 0-38ZM27 38a19 19 0 1 1 0 38a19 19 0 1 1 0-38ZM73 38a19 19 0 1 1 0 38a19 19 0 1 1 0-38ZM43 40L57 40L61 60L39 60ZM46 58C46 78 42 88 32 96L68 96C58 88 54 78 54 58Z',
-};
-// the stylus point of Marey's lever: rounded shoulder, long writing point
-const NIB = { d: 'M20 0Q31 9 36 30Q28 62 20 100Q12 62 4 30Q9 9 20 0Z', w: 40, h: 100 };
 const SIGNAL_NAMES = { chestSuppression: 'Chest breathing', bellySuppression: 'Belly breathing', heartSlowing: 'Heart rate', skinRise: 'Skin response', blinkHold: 'Blinks', faceFlicker: 'Your face' };
 const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 
@@ -19,38 +11,8 @@ let config = null;
 let readingId = null;
 let total = 0;
 let sheetState = null; // { sheet, guess, truth }
-const isRed = (c) => c.suit === 'hearts' || c.suit === 'diamonds';
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-function svg(viewBox, d, cls) {
-  const s = document.createElementNS(SVGNS, 'svg');
-  s.setAttribute('viewBox', viewBox); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor');
-  s.append(p); return s;
-}
-const svgPip = (suit, cls = 'pip') => svg('0 0 100 100', PIPS[suit], cls);
-
-// Every card carries the same ink: two indices and one central emblem (charter law 5).
-function cardEl(card, cls = '', tag = 'div') {
-  const el = document.createElement(tag);
-  el.className = `card ${isRed(card) ? 'red' : ''} ${card.suit === 'joker' ? 'joker' : ''} ${cls}`.trim();
-  el.dataset.id = card.id;
-  el.setAttribute('aria-label', card.name);
-  if (tag !== 'button') el.setAttribute('role', 'img');
-  if (card.suit === 'joker') {
-    el.append(svg(`0 0 ${NIB.w} ${NIB.h}`, NIB.d, 'emblem'));
-    const j = document.createElement('span'); j.className = 'jk'; j.textContent = 'Joker'; el.append(j);
-    return el;
-  }
-  for (const pos of ['tl', 'br']) {
-    const i = document.createElement('span'); i.className = `idx ${pos}${card.rank.length > 1 ? ' two' : ''}`;
-    const r = document.createElement('span'); r.textContent = card.rank;
-    i.append(r, svgPip(card.suit));
-    el.append(i);
-  }
-  el.append(svgPip(card.suit, 'emblem'));
-  return el;
-}
 const byId = (id) => (id === config.buffer.id ? config.buffer : config.cards.find((c) => c.id === id));
 
 function show(id) {
@@ -493,8 +455,10 @@ function armSheet(canvas = $('sheet'), state = sheetState) {
 let readingSim = false, readingPlayer = '';
 function showShare(state) {
   const box = $('share');
-  box.classList.toggle('hidden', state === 'off' || readingSim);
-  if (state === 'off' || readingSim) return;
+  // only the laptop that publishes the library asks: on anyone else's, the reading has nowhere to go
+  const off = state === 'off' || readingSim || !config?.owner;
+  box.classList.toggle('hidden', off);
+  if (off) return;
   const shared = state === 'shared';
   $('share-ask').classList.toggle('hidden', shared);
   $('share-yes').classList.toggle('hidden', shared);
@@ -521,13 +485,13 @@ function showErase(state, kept) {
   $('erase-done').classList.toggle('hidden', state !== 'done');
   if (state === 'ask') {
     $('erase-ask').textContent = $('truth-ask').classList.contains('hidden')
-      ? 'Erase your signals, your sheet and your name from this laptop? I keep one line: the card I named and the card you wrote, so my misses still count.'
-      : 'Erase your signals, your sheet and your name from this laptop? I keep one line: the card I named.';
+      ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote.'
+      : 'Erase your signals, your sheet and your name from this laptop? I keep a short record: when you sat, and my order of the six cards.';
     $('erase-no').focus({ preventScroll: true });
   }
   if (state === 'done') {
     const g = kept?.guess ? byId(kept.guess) : null, t = kept?.truth ? byId(kept.truth) : null;
-    $('erase-done').textContent = `Erased. All I kept is one line: ${g ? `I named the ${g.name}` : 'I named no card'}${t ? `, and you wrote the ${t.name}` : ''}.`;
+    $('erase-done').textContent = `Erased. I kept a short record: when you sat, ${g ? `that I named the ${g.name}` : 'that I named no card'}${t ? `, and that you wrote the ${t.name}` : ''}. Nothing about your body.`;
   }
 }
 async function eraseThis() {
@@ -566,7 +530,8 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   $('answer-lead').classList.toggle('hidden', !c);
   $('answer-name').textContent = c ? c.name.replace(/ (\S+)$/, ' $1') : LIBRARY ? "I couldn't read them this time" : "I couldn't read you this time";
   const tell = sheet?.tell;
-  $('tell').textContent = tell ? third(`At ${tell.clock}, ${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}`) : '';
+  shownTell = tell ?? null;
+  $('tell').textContent = tellLine(tell, !!truth && truth !== guess);
   $('moment').setAttribute('aria-label', tell ? third(`The seventeen seconds around that moment, enlarged from the sheet: your breathing, heart rate and skin response before and after the ${c.name} came up.`) : '');
   document.querySelector('#answer .evidence').classList.toggle('hidden', !sheetState);
   $('verdict').replaceChildren();
@@ -611,6 +576,14 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth, visitor);
 }
 
+// the moment I read; on a miss, that moment is what fooled me
+let shownTell = null;
+function tellLine(tell, missed) {
+  if (!tell) return '';
+  const said = `${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}`;
+  return third(missed ? `What fooled me: at ${tell.clock}, ${said}` : `At ${tell.clock}, ${said}`);
+}
+
 // visitor: on the library page, the card the person at home named before I showed mine
 function verdict(r, card, visitor = null) {
   const v = $('verdict'); v.replaceChildren();
@@ -632,6 +605,7 @@ async function tellTruth(card) {
     const r = await post('/api/truth', { id: readingId, card });
     $('truth-ask').classList.add('hidden');
     verdict(r, card);
+    if (!r.hit) $('tell').textContent = tellLine(shownTell, true);
     showShare('ask');
     if (sheetState) { sheetState.truth = card; paintSheet({ animate: false }); }
   } catch (e) { $('verdict').textContent = e.message; }
@@ -892,7 +866,7 @@ async function init() {
   if (config.simulated) rehearsal();
   fan();
   // filming for the demo video (npm run start:broll) catches the camera picture too: say so
-  if (config.filming) $('consent').nextElementSibling.textContent = "I agree to be read, and filmed. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop. This time the screen is also being filmed for a video, camera picture included, and the film is saved on this laptop. The reading's numbers are saved on this laptop too.";
+  if (config.filming) $('consent').nextElementSibling.textContent = "I agree to be read, and filmed. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop, and anyone watching may see these signals live on a second screen. This time the screen is also being filmed for a video, camera picture included, and the film is saved on this laptop. The reading's numbers are saved on this laptop too.";
   $('camera').replaceChildren(...config.cameras.map((n, i) => Object.assign(document.createElement('option'), { value: i, textContent: n })));
   if (config.cameras.length === 1) {
     $('camera-field').classList.add('hidden');
@@ -916,6 +890,9 @@ async function init() {
     catch (e) { $('intro-msg').textContent = e.message; $('start').disabled = false; }
   };
   document.querySelectorAll('[data-stop]').forEach((b) => { b.onclick = () => post('/api/abort').catch(() => {}); });
+  // the table's chart opens in a window of its own, to drag onto the second screen: a tab in this
+  // window, left in front, would hide the cards from the player
+  $('watch-link').onclick = (e) => { e.preventDefault(); window.open('/watch', 'wristless-watch', 'popup,width=1280,height=860'); };
   $('share-yes').onclick = () => setShared(true);
   $('share-undo').onclick = () => setShared(false);
   $('erase').onclick = () => showErase('ask');

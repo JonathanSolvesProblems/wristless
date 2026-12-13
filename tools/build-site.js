@@ -14,6 +14,8 @@ const OUT = path.resolve(ROOT, process.env.SITE_DIR ?? 'site');
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.cpSync(UI, OUT, { recursive: true });
+// the watchers' chart needs a live reading on this laptop, so it has no place on the public page
+for (const f of ['watch.html', 'watch.js']) fs.rmSync(path.join(OUT, f), { force: true });
 
 const indexFile = path.join(OUT, 'index.html');
 let html = fs.readFileSync(indexFile, 'utf8');

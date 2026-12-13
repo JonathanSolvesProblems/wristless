@@ -92,13 +92,16 @@ function stopBroll(id, afterMs = 0) {
 }
 
 const clients = new Set();
+// the player's own page; a watcher's screen (/watch) gets every event but never counts as one
+const players = new Set();
 // Every event the page acts on is also written into the reading with its time, so a saved
 // reading can be replayed screen by screen later. Camera frames are never kept, and
 // the 'live' lines are rebuilt from the saved samples instead of stored twice.
 const LOGGED = new Set(['settle', 'validation', 'reading', 'card', 'blank', 'hold', 'resume', 'progress', 'cue']);
 const send = (obj) => {
   const line = `data: ${JSON.stringify(obj)}\n\n`;
-  for (const c of clients) c.write(line);
+  // the camera picture is the player's framing guide: it goes to their page only
+  for (const c of obj.type === 'frame' ? players : clients) c.write(line);
   if (session && LOGGED.has(obj.type)) session.log.push([Date.now(), obj]);
 };
 
@@ -164,9 +167,10 @@ function startReading({ cameraIndex = 0, player = '' }) {
           lastLive = now;
           const last = (ch) => { for (let i = s.samples.length - 1; i >= 0; i--) if (s.samples[i].ch === ch) return s.samples[i]; return null; };
           const p = last('pulse'), b = last('brate'), e = last('eda');
-          // a short tail of the pulse waveform and chest trace for the settle screen
+          // a short tail of the pulse waveform and chest trace for the settle screen, and of the
+          // skin response for the watchers' chart, which joins the tails into one record
           const tail = (ch, ms) => s.samples.filter((x) => x.ch === ch && x.t > now - ms).map((x) => [x.t, x.v]);
-          send({ type: 'live', fps, pulse: p && { v: p.v, conf: p.conf, stable: p.stable }, breath: b && { v: b.v, conf: b.conf }, eda: !!e, counts, ap: tail('ap', 6000), chest: tail('chest', 12000), t: now - s.startedAt });
+          send({ type: 'live', fps, pulse: p && { v: p.v, conf: p.conf, stable: p.stable }, breath: b && { v: b.v, conf: b.conf }, eda: !!e, counts, ap: tail('ap', 6000), chest: tail('chest', 12000), skin: tail('eda', 6000), t: now - s.startedAt });
         }
       },
       onValidation: (v) => {
@@ -188,7 +192,9 @@ function startReading({ cameraIndex = 0, player = '' }) {
     brolls.set(id, startBroll(id));
   }
 
-  // Settle: at least settleMs, then until the signals have flowed cleanly for SETTLE_CLEAN_MS.
+  // Settle: at least settleMs, then until the signals have flowed cleanly for SETTLE_CLEAN_MS
+  // and the skin estimate has started (the SDK sent its first ones after about 40 s). Past
+  // SETTLE_SKIN_MS the cards go without it rather than keep the player waiting.
   const settleUntil = Date.now() + TIMING.settleMs;
   let cleanSince = null;
   const waitReady = () => {
@@ -196,7 +202,8 @@ function startReading({ cameraIndex = 0, player = '' }) {
     const now = Date.now();
     if (now - s.startedAt > SETTLE_GIVE_UP_MS) { stopSession("I couldn't get a steady pulse and breathing in three minutes. More light on your face helps, and so does sitting back so the top of your chest is in view."); return; }
     if (healthy(s, now)) cleanSince ??= now; else cleanSince = null;
-    if (now >= settleUntil && cleanSince && now - cleanSince >= SETTLE_CLEAN_MS) {
+    const skin = !!s.arrival.eda || now - s.startedAt >= SETTLE_SKIN_MS;
+    if (now >= settleUntil && cleanSince && now - cleanSince >= SETTLE_CLEAN_MS && skin) {
       s.settledAt = now;
       s.handle?.preview(false);
       runSchedule(s);
@@ -213,6 +220,7 @@ function startReading({ cameraIndex = 0, player = '' }) {
 const FACE_TROUBLE = new Set([1, 2, 7, 17]);
 const SETTLE_CLEAN_MS = 8000;
 const SETTLE_GIVE_UP_MS = 180000;
+const SETTLE_SKIN_MS = 60000;
 const SHOWN_LATE_MS = 1500; // a page that reports a card later than this was not showing it
 function healthy(s, now = Date.now()) {
   return now - (s.arrival.ap ?? 0) < 3000
@@ -256,7 +264,7 @@ function markInterrupted(s, p) {
 function step(s) {
   if (session !== s) return;
   if (s.k >= s.queue.length) { finish(s); return; }
-  if (!healthy(s) || !clients.size) { hold(s); return; }
+  if (!healthy(s) || !players.size) { hold(s); return; }
   const p = s.queue[s.k];
   const i = s.k;
   s.presentations[i] = { ...p, i, sentAt: Date.now() };
@@ -269,7 +277,7 @@ function step(s) {
 
 // what the hold says it lost: the page, the face, the heartbeat, the breathing, or both
 function lostWhat(s, now = Date.now()) {
-  if (!clients.size) return 'page';
+  if (!players.size) return 'page';
   if (now - s.lastFaceTrouble <= 1500) return 'face';
   const heart = now - (s.arrival.ap ?? 0) >= 3000, breath = now - (s.arrival.chest ?? 0) >= 3000;
   return heart && breath ? 'both' : breath ? 'breath' : 'heart';
@@ -284,14 +292,14 @@ function hold(s) {
   const check = () => {
     if (session !== s) return;
     const now = Date.now();
-    if (healthy(s, now) && clients.size) backSince ??= now; else backSince = null;
+    if (healthy(s, now) && players.size) backSince ??= now; else backSince = null;
     if (backSince && now - backSince >= 3000) {
       s.holding = false;
       s.holds.push({ at: started, ms: now - started });
       s.handle?.preview(false);
       send({ type: 'resume' });
       s.timers.push(setTimeout(() => step(s), 1500));
-    } else if (now - started > 90000) stopSession(clients.size ? 'I lost your signals for more than a minute and a half.' : 'The page was closed for more than a minute and a half.');
+    } else if (now - started > 90000) stopSession(players.size ? 'I lost your signals for more than a minute and a half.' : 'The page was closed for more than a minute and a half.');
     else s.timers.push(setTimeout(check, 500));
   };
   s.timers.push(setTimeout(check, 500));
@@ -356,6 +364,10 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // the answer and told their card (so a stranger can check me against it). The first name
 // goes with it only if they tick that too. Until the library is next built, they can
 // change their mind.
+// The library is published from one laptop, mine; a file named .library-owner in the folder
+// (kept out of git) marks it. On a clone, the reveal never offers to share.
+const libraryOwner = () => fs.existsSync(path.join(ROOT, '.library-owner'));
+
 function setShare(id, { share, withName }) {
   if (!/^[\w-]+$/.test(id)) throw new Error('Bad reading id.');
   const f = sessionFile(id);
@@ -363,6 +375,7 @@ function setShare(id, { share, withName }) {
   const s = JSON.parse(fs.readFileSync(f, 'utf8'));
   if (s.erased) throw new Error('This reading was erased.');
   if (s.simulated) throw new Error('A rehearsal stays out of the library: its signals are made up.');
+  if (share === true && !libraryOwner()) throw new Error('This laptop does not publish the library, so there is nowhere to send this reading.');
   if (!s.truth) throw new Error('Tell me your card first, so whoever reads this can check me.');
   if (share === true) s.libraryId ??= newLibraryId(); // kept if they take it back, so the export can remove it
   s.share = share === true ? { at: Date.now(), withName: withName === true && !!s.player } : null;
@@ -392,6 +405,7 @@ function eraseSaved(id) {
   const s = JSON.parse(fs.readFileSync(f, 'utf8'));
   if (!s.erased) fs.writeFileSync(f, JSON.stringify(eraseReading(s)));
   eraseBroll(id);
+  send({ type: 'erased', id }); // the table's chart wipes the traces it still shows
   const kept = s.erased ? s : eraseReading(s);
   return { erased: true, guess: kept.answer?.guess ?? null, truth: kept.truth?.card ?? null };
 }
@@ -421,8 +435,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(': hello\n\n');
+      const watcher = url.searchParams.get('role') === 'watch';
       clients.add(res);
-      req.on('close', () => clients.delete(res));
+      if (!watcher) players.add(res);
+      req.on('close', () => { clients.delete(res); players.delete(res); });
       // a page opened mid-reading (refreshed, or a new tab) picks up where the reading is
       const s = session;
       const one = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
@@ -433,7 +449,7 @@ const server = http.createServer(async (req, res) => {
       }
       return;
     }
-    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, filming: BROLL, busy: !!session, pending: session ? null : pendingReveal() });
+    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, filming: BROLL, owner: libraryOwner(), busy: !!session, pending: session ? null : pendingReveal() });
     if (req.method === 'POST' && url.pathname === '/api/start') { const b = await body(req); const s = startReading(b); return json(res, 200, { id: s.id }); }
     if (req.method === 'POST' && url.pathname === '/api/shown') {
       const b = await body(req);
@@ -455,7 +471,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname.startsWith('/api/readings/')) return json(res, 200, publicReading(decodeURIComponent(url.pathname.slice('/api/readings/'.length))));
     if (DESIGN && req.method === 'POST' && url.pathname === '/api/design/emit') { send(await body(req)); return json(res, 200, { ok: true }); }
     // static files from ui/
-    let p = url.pathname === '/' ? '/index.html' : url.pathname;
+    let p = url.pathname === '/' ? '/index.html' : url.pathname === '/watch' ? '/watch.html' : url.pathname;
     const file = path.normalize(path.join(UI, p));
     if (!file.startsWith(UI)) return json(res, 403, { error: 'forbidden' });
     if (!fs.existsSync(file)) return json(res, 404, { error: 'not found' });

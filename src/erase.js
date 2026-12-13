@@ -1,10 +1,11 @@
 // Erasing a reading, when its player asks.
 //
 // What goes: the signals, when each card came up, the sheet, the player's name, the event
-// log, the share. What stays is one line: the card I named, my order of the six, and the card
-// they wrote if they told me. That line holds nothing about their body, and it keeps a miss
-// from being erased out of the count of hits and misses (tools/score.js counts it).
-// libraryId stays so the next library export takes a shared reading back out.
+// log, the share. What stays is a short record: when the reading started, the card I named
+// and my order of the six, the card they wrote if they told me, and when each of those two
+// was saved (the proof that my answer came first). It holds nothing about their body, and
+// it keeps a miss from being erased out of the count of hits and misses (tools/score.js
+// counts it). libraryId stays so the next library export takes a shared reading back out.
 export function eraseReading(s, at = Date.now()) {
   return {
     id: s.id,

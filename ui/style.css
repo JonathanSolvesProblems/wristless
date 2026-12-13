@@ -427,6 +427,24 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
   @keyframes deal { from { opacity: 0; transform: translateY(18px) rotate(-3deg); } to { opacity: 1; transform: none; } }
 }
 
+/* ---------- the watchers' chart (/watch): the examiner's view, on a second screen behind the laptop ---------- */
+.watch { max-width: 1180px; margin: 0 auto; padding: 0 40px; }
+.watch-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px 36px; align-items: end; }
+.watch-mark { margin: 0; line-height: 0; align-self: start; padding-top: 8px; }
+.watch-mark .wordmark { width: 190px; }
+.watch-say { display: grid; gap: 8px; }
+.watch-say h1 { font-size: var(--step-3); }
+.watch-say .lede { color: var(--muted); max-width: 46ch; min-height: 2.7em; }
+/* the card on their screen now, so the table knows which mark is being written */
+.watch-card { width: 84px; height: 118px; }
+.watch-record { margin-top: 26px; }
+#chart { display: block; width: 100%; height: clamp(300px, 46vh, 460px); }
+.sheet-key .key-pulse::before { border-top-width: 1px; }
+.sheet-key .watch-rate { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sheet-key .watch-rate::before { display: none; }
+.watch-patter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 48px; margin-top: 30px; }
+.watch-patter p { margin: 0; max-width: 54ch; }
+
 /* ---------- narrow ---------- */
 @media (max-width: 860px) {
   main { padding: 22px 0 18px; }
@@ -469,6 +487,16 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
   .swipe { display: inline; }
   .sheet-key { gap: 2px 14px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "print" "order" "notes"; gap: 22px; }
+  .watch { padding: 0 18px; }
+  .watch-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .watch-mark { grid-column: 1 / -1; }
+  .watch-mark .wordmark { width: 150px; }
+  .watch-say h1 { font-size: var(--step-2); }
+  .watch-say .lede { font-size: var(--step-0); }
+  .watch-card { width: 64px; height: 90px; }
+  .watch-card .card.small { --w: 64px; }
+  .watch-record { margin: 22px -18px 0; }
+  .watch-patter { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* The rehearsal line: only on the simulated sensor, or a simulated reading replayed.

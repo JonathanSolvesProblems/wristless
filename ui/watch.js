@@ -1,0 +1,224 @@
+// The watchers' chart (/watch): the polygraph examiner's view, for the people at the table.
+// It draws the player's breathing, pulse waveform and skin response as one record turning at a
+// constant speed, with every card marked where it came up. The player's own screen never shows
+// it (charter law 1): this page belongs on a second screen behind the laptop.
+import { PIPS, isRed, cardEl } from './cards.js';
+
+const $ = (id) => document.getElementById(id);
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+const PX_PER_S = 26;      // the drum's one speed, on every screen size (law 3)
+const LAG_MS = 1500;      // the right edge trails the clock, so the newest samples have arrived
+const KEEP_MS = 75000;
+const SAY = {
+  idle: 'No one is being read yet. When someone sits down, their breathing and pulse come up here.',
+  settle: "I'm learning their normal first. Keep quiet and stay behind the laptop.",
+  warm: "The first card is a warm-up. It doesn't count.",
+  hold: 'I lost them for a moment, so the cards wait.',
+  talk: "They're talking. That card won't count.",
+  answer: "I've named their card. Look at their screen.",
+  stopped: 'The reading stopped.',
+  erased: 'That reading was erased, and its chart with it.',
+};
+
+let config = null;
+const tr = { chest: [], ap: [], skin: [] };
+let marks = [];     // { t, card, series }
+let holds = [];     // { from, to }
+let passes = 3;
+let state = 'idle';
+let frozenAt = null;
+let lastSeries = null;
+let holding = false;
+let sayTimer = 0;
+const range = { chest: null, ap: null, skin: null };
+let frame = 0;
+// the record's colours, read once and again only when the theme changes
+let pal = null;
+const readPalette = () => { pal = { ink: cssVar('--rec-ink'), soft: cssVar('--rec-soft'), faint: cssVar('--rec-faint'), red: cssVar('--rec-red'), paper: cssVar('--rec') }; };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readPalette);
+
+const byId = (id) => (id === config.buffer.id ? config.buffer : config.cards.find((c) => c.id === id));
+
+function say(text) { if ($('watch-status').textContent !== text) $('watch-status').textContent = text; }
+function passLine(series) { return series ? `Pass ${series} of ${passes}. Their card is one of these marks.` : SAY.warm; }
+
+function reset() {
+  for (const k of Object.keys(tr)) tr[k] = [];
+  for (const k of Object.keys(range)) range[k] = null;
+  marks = []; holds = []; frozenAt = null; lastSeries = null; holding = false;
+  $('watch-card').replaceChildren();
+  $('watch-rate').textContent = '';
+}
+
+// each 'live' line carries the last few seconds; join them into one record without repeats
+function take(key, pts) {
+  const a = tr[key];
+  const last = a.length ? a[a.length - 1][0] : -Infinity;
+  for (const p of pts ?? []) if (p[0] > last) a.push(p);
+  const cut = Date.now() - KEEP_MS;
+  let i = 0; while (i < a.length && a[i][0] < cut) i++;
+  if (i) a.splice(0, i);
+}
+
+// a reconnect replays the hold, so a hold is opened once and every open one is closed together
+function closeHolds() { for (const hd of holds) if (hd.to == null) hd.to = Date.now(); holding = false; }
+
+function onEvent(ev) {
+  switch (ev.type) {
+    case 'settle': reset(); state = 'settle'; say(SAY.settle); break;
+    case 'live':
+      if (state === 'idle') { state = 'settle'; say(SAY.settle); }
+      take('chest', ev.chest); take('ap', ev.ap); take('skin', ev.skin);
+      $('watch-rate').textContent = ev.pulse && ev.pulse.conf >= 50 ? `${Math.round(ev.pulse.v)} beats a minute` : '';
+      break;
+    case 'reading': {
+      if (frozenAt != null) reset(); // the last reading's chart, still frozen: this is a new one
+      state = 'reading';
+      if (Array.isArray(ev.series)) passes = Math.max(1, ...ev.series);
+      const cur = ev.done ? ev.series?.[ev.done - 1] ?? 0 : 0;
+      lastSeries = ev.done ? cur : null;
+      say(passLine(cur));
+      break;
+    }
+    case 'card': {
+      state = 'reading';
+      closeHolds();
+      marks.push({ t: Date.now(), card: ev.card, series: ev.series });
+      if (ev.series !== lastSeries) { lastSeries = ev.series; say(passLine(ev.series)); }
+      $('watch-card').replaceChildren(cardEl(byId(ev.card), 'small'));
+      break;
+    }
+    case 'blank': $('watch-card').replaceChildren(); break;
+    case 'hold':
+      if (!holds.some((hd) => hd.to == null)) holds.push({ from: Date.now(), to: null });
+      holding = true; say(SAY.hold); $('watch-card').replaceChildren();
+      break;
+    case 'resume': closeHolds(); say(passLine(lastSeries ?? 0)); break;
+    case 'cue':
+      say(SAY.talk);
+      clearTimeout(sayTimer);
+      sayTimer = setTimeout(() => { if (state === 'reading' && !holding) say(passLine(lastSeries ?? 0)); }, 3500);
+      break;
+    case 'answer': state = 'done'; frozenAt = Date.now(); closeHolds(); say(SAY.answer); $('watch-card').replaceChildren(); break;
+    case 'aborted': state = 'done'; frozenAt = Date.now(); closeHolds(); say(SAY.stopped); $('watch-card').replaceChildren(); break;
+    // the player erased a reading: whatever this screen still shows of them goes too
+    case 'erased': if (state === 'done' || state === 'idle') { reset(); state = 'idle'; say(SAY.erased); } break;
+    default: break;
+  }
+}
+
+// one lane of the record: the trace scaled to its own band, the scale following slowly so a
+// big breath never makes the line jump
+function lane(g, key, pts, x0, t0, t1, top, bot, style) {
+  const vis = pts.filter((p) => p[0] >= t0 - 1000 && p[0] <= t1);
+  if (vis.length < 2) return;
+  let r = range[key];
+  if (!r || frame % 8 === 0) { // the scale's target, a few times a second; it eases toward it every frame
+    const vals = vis.map((p) => p[1]).sort((a, b) => a - b);
+    const lo = vals[Math.floor(vals.length * 0.02)], hi = vals[Math.ceil(vals.length * 0.98) - 1];
+    r = range[key] ??= { lo, hi, tlo: lo, thi: hi };
+    r.tlo = lo; r.thi = hi;
+  }
+  r.lo += (r.tlo - r.lo) * 0.08; r.hi += (r.thi - r.hi) * 0.08;
+  const span = (r.hi - r.lo) || 1;
+  const xOf = (t) => x0 + (t - t0) * PX_PER_S / 1000;
+  g.save();
+  style(g);
+  g.beginPath();
+  let pen = false, prev = null;
+  for (const [t, v] of vis) {
+    const y = bot - Math.min(1, Math.max(0, (v - r.lo) / span)) * (bot - top);
+    if (pen && t - prev < 1500) g.lineTo(xOf(t), y); else g.moveTo(xOf(t), y);
+    pen = true; prev = t;
+  }
+  g.stroke();
+  g.restore();
+}
+
+function draw() {
+  const c = $('chart');
+  const cssW = c.clientWidth, cssH = c.clientHeight;
+  if (!cssW || !cssH) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(cssW * dpr) || c.height !== Math.round(cssH * dpr)) { c.width = Math.round(cssW * dpr); c.height = Math.round(cssH * dpr); }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const { ink, soft, faint, red, paper } = pal;
+  g.fillStyle = paper; g.fillRect(0, 0, cssW, cssH);
+  const narrow = cssW < 560;
+  const L = narrow ? 8 : 14, labelH = narrow ? 30 : 36;
+  const t1 = (frozenAt ?? Date.now()) - LAG_MS;
+  const t0 = t1 - ((cssW - L) / PX_PER_S) * 1000;
+  const xOf = (t) => L + (t - t0) * PX_PER_S / 1000;
+  const top = labelH, bot = cssH - 10, h = bot - top;
+  const band = { chest: [top + h * 0.04, top + h * 0.38], ap: [top + h * 0.46, top + h * 0.7], skin: [top + h * 0.8, top + h * 0.96] };
+
+  // the holds: the cards waited here
+  g.fillStyle = faint;
+  for (const hd of holds) {
+    const a = Math.max(L, xOf(hd.from)), b = Math.min(cssW, xOf(hd.to ?? t1 + LAG_MS));
+    if (b > a) { g.globalAlpha = 0.45; g.fillRect(a, top, b - a, h); g.globalAlpha = 1; }
+  }
+  // each card: a rule where it came up, its four seconds on screen shaded, its index above
+  const cardMs = config?.timing?.cardMs ?? 4000;
+  g.textBaseline = 'alphabetic';
+  const font = narrow ? 13 : 15;
+  let seenSeries = null;
+  for (const m of marks) {
+    const x = Math.round(xOf(m.t)) + 0.5;
+    const newPass = m.series !== seenSeries; seenSeries = m.series;
+    if (x < L - 60 || x > cssW + 2) continue;
+    g.fillStyle = faint; g.globalAlpha = 0.5; g.fillRect(x, top, Math.max(0, xOf(m.t + cardMs) - x), h); g.globalAlpha = 1;
+    g.fillStyle = newPass && m.series > 1 ? soft : faint; g.fillRect(x - (newPass ? 1 : 0.5), top - 6, newPass ? 2 : 1, h + 6);
+    const card = byId(m.card);
+    const label = card.suit === 'joker' ? 'Jk' : card.rank;
+    g.font = `800 ${font}px Besley`;
+    g.fillStyle = card.suit === 'joker' ? soft : isRed(card) ? red : ink;
+    const lx = x + 4, ly = top - 10;
+    g.fillText(label, lx, ly);
+    if (card.suit !== 'joker') {
+      const tw = g.measureText(label).width, s = font * 0.82;
+      g.save(); g.translate(lx + tw + 1.5, ly - s * 0.88); g.scale(s / 100, s / 100); g.fill(new Path2D(PIPS[card.suit])); g.restore();
+    }
+    if (newPass && m.series > 0 && !narrow) { g.fillStyle = soft; g.font = `400 ${font - 2}px Besley`; g.fillText(`pass ${m.series}`, lx, bot - 4); }
+  }
+  // the three pens: breathing solid, pulse thin, skin dotted, as on the sheet
+  g.strokeStyle = ink; g.lineJoin = 'round';
+  lane(g, 'chest', tr.chest, L, t0, t1, ...band.chest, (x) => { x.lineWidth = 1.8; });
+  lane(g, 'ap', tr.ap, L, t0, t1, ...band.ap, (x) => { x.lineWidth = 1.1; });
+  lane(g, 'skin', tr.skin, L, t0, t1, ...band.skin, (x) => { x.setLineDash([0.1, 3.4]); x.lineWidth = 2.6; x.lineCap = 'round'; });
+  // the lanes' names, at the left of each band on a scrap of the paper, so a trace never runs through them
+  g.font = `400 ${narrow ? 11 : 12}px Besley`; g.textBaseline = 'top';
+  for (const [name, y] of [['breathing', band.chest[0]], ['pulse', band.ap[0] - 6], ['skin', band.skin[0] - 8]]) {
+    const w = g.measureText(name).width;
+    g.fillStyle = paper; g.globalAlpha = 0.85; g.fillRect(L - 2, y - 2, w + 8, (narrow ? 11 : 12) + 5); g.globalAlpha = 1;
+    g.fillStyle = soft; g.fillText(name, L + 2, y);
+  }
+  if (state === 'idle') { g.fillStyle = soft; g.font = `400 ${narrow ? 14 : 17}px Besley`; g.textAlign = 'center'; g.fillText('The pens are waiting.', cssW / 2, top + h / 2 - 10); g.textAlign = 'left'; }
+}
+
+// about 30 frames a second while the pens write, twice a second when nothing moves: this page
+// shares the laptop with the SDK
+function loop() {
+  frame++;
+  draw();
+  const still = state === 'idle' || state === 'done';
+  setTimeout(() => requestAnimationFrame(loop), REDUCED ? 1000 : still ? 500 : 33);
+}
+
+async function init() {
+  config = await (await fetch('/api/config')).json();
+  readPalette();
+  if (config.simulated) {
+    const el = document.createElement('p');
+    el.className = 'rehearsal'; el.setAttribute('role', 'note');
+    el.textContent = 'This is a rehearsal: no camera is on, and the pulse and breath are made up.';
+    document.body.prepend(el);
+  }
+  const es = new EventSource('/api/events?role=watch');
+  es.onmessage = (m) => onEvent(JSON.parse(m.data));
+  loop();
+}
+document.fonts.ready.then(init);
