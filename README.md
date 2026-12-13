@@ -6,6 +6,8 @@ In the 1870s, stage mentalists found a hidden object by holding a spectator's wr
 
 The method is the Concealed Information Test from psychophysiology: one item you know among items you don't, repeated in a fresh random order, scored by comparing reactions within each pass.
 
+Read the people Wristless read, with no camera and no key: [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/). Each sheet there is a real reading its player chose to share. Name their card, then see what Wristless named.
+
 Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09), December 2026. Work in progress.
 
 ## How to run it
@@ -59,7 +61,7 @@ npm run library   # copy the shared readings from tmp/sessions into library/
 npm run site      # build the library page into site/
 ```
 
-Pushing `library/` publishes the page through GitHub Pages (`.github/workflows/pages.yml`). Each reading in the library carries its samples, packed, with times counted from the start of the reading. Anyone can score every one of them again with the same code and compare with what Wristless said live, before it knew the card:
+Pushing `library/` publishes the page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) through GitHub Pages (`.github/workflows/pages.yml`). Each reading in the library carries its samples, packed, with times counted from the start of the reading. Anyone can score every one of them again with the same code and compare with what Wristless said live, before it knew the card:
 
 ```bash
 npm run check
