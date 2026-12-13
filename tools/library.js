@@ -173,7 +173,7 @@ function publishLibrary() {
   const commit = git(['commit-tree', tree, '-m', `Library: ${n} shared reading${n === 1 ? '' : 's'}`], { env, encoding: 'utf8' }).trim();
   fs.rmSync(index, { force: true });
   git(['push', '--force', 'origin', `${commit}:refs/heads/library`], { stdio: 'inherit' });
-  console.log(`Published ${n} readings as branch library (${commit.slice(0, 7)}), replacing the last one.`);
+  console.log(`Published ${n} reading${n === 1 ? '' : 's'} as branch library (${commit.slice(0, 7)}), replacing the last one.`);
   try {
     execFileSync('gh', ['workflow', 'run', 'pages.yml', '--ref', 'main'], { cwd: ROOT, stdio: 'inherit' });
     console.log('Started the page rebuild: https://jonathansolvesproblems.github.io/wristless/ updates in about a minute.');

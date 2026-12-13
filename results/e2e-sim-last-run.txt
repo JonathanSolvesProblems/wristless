@@ -1,24 +1,20 @@
 # Last run of npm run e2e (simulated sensor; checks the pipeline, says nothing about real people)
-# 2026-12-13T10:17Z, node v24.22.3
-
-
-> wristless@0.1.0 e2e
-> node tools/e2e-sim.js
+# 2026-12-13T14:24Z, node v24.22.3
 
 PASS  config says simulated, needs no key  (Simulated sensor)
-PASS  reading starts  (sim-2026-12-13T10-12-07-298Z)
+PASS  reading starts  (sim-2026-12-13T14-19-13-577Z)
 [   0.2 s] validation 0
 [   0.2 s] settle
 PASS  a second reading is refused while one runs  (A reading is already running.)
-[  35.3 s] reading
+[  35.4 s] reading
 [  36.9 s] card 1 of 19: JK (pass 0)
 [  50.9 s] card 2 of 19: 10S (pass 1)
 [  64.9 s] card 3 of 19: 7D (pass 1)
-[  70.4 s] validation: Simulated: face not found. 1
-[  70.4 s] progress
+[  70.3 s] validation: Simulated: face not found. 1
+[  70.5 s] progress
 [  78.9 s] hold: Simulated: face not found.
-[  80.4 s] validation 0
-[  84.9 s] resume
+[  80.3 s] validation 0
+[  85.0 s] resume
 [  86.5 s] card 4 of 20: QH (pass 1)
 [ 100.5 s] card 5 of 20: 4C (pass 1)
 [ 114.5 s] card 6 of 20: KD (pass 1)
@@ -27,34 +23,43 @@ PASS  a second reading is refused while one runs  (A reading is already running.
 [ 156.5 s] card 9 of 20: 4C (pass 2)
 [ 170.5 s] card 10 of 20: 10S (pass 2)
 [ 184.5 s] card 11 of 20: 7D (pass 2)
-[ 198.5 s] card 12 of 20: AS (pass 2)
-[ 212.5 s] card 13 of 20: KD (pass 2)
-[ 226.5 s] card 14 of 20: QH (pass 2)
-[ 240.5 s] card 15 of 20: 4C (pass 3)
+[ 198.6 s] card 12 of 20: AS (pass 2)
+[ 212.6 s] card 13 of 20: KD (pass 2)
+[ 226.6 s] card 14 of 20: QH (pass 2)
+[ 240.6 s] card 15 of 20: 4C (pass 3)
 [ 254.6 s] card 16 of 20: AS (pass 3)
 [ 268.6 s] card 17 of 20: QH (pass 3)
 [ 282.6 s] card 18 of 20: 7D (pass 3)
 [ 296.6 s] card 19 of 20: 10S (pass 3)
 [ 310.6 s] card 20 of 20: KD (pass 3)
-[ 324.8 s] answer: QH (margin 1.640), ranking QH 7D 10S AS 4C KD
-PASS  answer saved before the card is entered  (saved 2026-12-13T10:17:31.735Z)
+[ 324.7 s] answer: QH (margin 1.569), ranking QH AS 10S 4C 7D KD
+PASS  answer saved before the card is entered  (saved 2026-12-13T14:24:38.019Z)
 PASS  saved file is marked simulated, card not in it
 PASS  three passes shown  (cards per pass 7, 6, 6)
 PASS  every card reported as shown
+PASS  late and repeated reports do not move a card  (shown 32 to 35 ms after sending)
+PASS  the reading keeps its own event log for replay  (67 events)
 PASS  settled no sooner than the protocol allows  (35.1 s of settle)
 PASS  the signal loss was caught (hold, or card marked and shown again)  (holds 1, interrupted 1, retries 1, voids 1)
-PASS  sheet built for the reveal, three passes  (tell {"i":13,"series":2,"at":72038,"clock":"3:10","signal":"skinRise","sentence":"Whe)
+PASS  sheet built for the reveal, three passes  (tell {"i":13,"series":2,"at":72041,"clock":"3:10","signal":"skinRise","sentence":"Whe)
 PASS  card entered  ({"hit":true,"topTwo":true,"rankOfTruth":1})
 PASS  card cannot be entered twice  (The card for this reading was already recorded.)
 PASS  truth written after the answer
 PASS  public reading marked simulated, no raw samples
-PASS  a real summary ignores simulated readings  (0 readings, 0 players: named the card 0 times (chance 0.0), top two 0 (chance 0.0), mean rank of the true card null (chance 3.5).)
+PASS  a rehearsal cannot go into the public library  (A rehearsal stays out of the library: its signals are made up.)
+PASS  a real summary ignores simulated readings
 PASS  re-scoring gives the same answer as the live one  (live QH, re-scored QH, truth QH)
-2 readings, 1 players: named the card 2 times (chance 0.3), top two 2 (chance 0.7), mean rank of the true card 1 (chance 3.5).
-Each signal alone: chestSuppression 2, bellySuppression 2, heartSlowing 2, skinRise 2, blinkHold 0, faceFlicker 2
-Lykken points: 2. Live answers that matched: 2. Wrote tmp\sim-e2e.json
+No reading-freeze tag yet: every reading is pilot.
+Graded: no readings.
+Pilot: named the card live in 1 of 1 readings (chance 0.2), top two 1 (chance 0.3), mean rank of the true card 1 (chance 3.5).
+  rescored with today's code (1 with signals): same answer as live in 1; Lykken points named it 1; each signal alone: chestSuppression 1, bellySuppression 1, heartSlowing 1, skinRise 1, blinkHold 0, faceFlicker 0; 1 passes not counted.
+1 named players. Wrote tmp\sim-e2e.json
+PASS  a request from another site cannot start the camera  (text/plain 403, other origin 403)
+PASS  erasing leaves only the answer and the card  ({"erased":true,"guess":"QH","truth":"QH"})
+PASS  an erased reading cannot be opened again  (This reading was erased.)
+PASS  an erased reading still counts, with the answer said live
 
 Simulated player wrote QH; Wristless named QH (rank of the true card 1). The simulation only checks the pipeline; it says nothing about real people.
 
-16 of 16 checks passed.
+23 of 23 checks passed.
 exit 0
