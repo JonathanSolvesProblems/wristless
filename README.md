@@ -18,6 +18,8 @@ cd wristless
 npm install
 ```
 
+Newer npm versions may warn that two packages (`koffi`, `protobufjs`) have install scripts it did not run. Wristless works without them: on a clean clone the tests pass and the SDK opens the camera.
+
 Get a free Presage key at https://physiology.presagetech.com/auth/register and put it in a file named `.env` in the project folder:
 
 ```
