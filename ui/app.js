@@ -43,7 +43,7 @@ function cardEl(card, cls = '', tag = 'div') {
     return el;
   }
   for (const pos of ['tl', 'br']) {
-    const i = document.createElement('span'); i.className = `idx ${pos}`;
+    const i = document.createElement('span'); i.className = `idx ${pos}${card.rank.length > 1 ? ' two' : ''}`;
     const r = document.createElement('span'); r.textContent = card.rank;
     i.append(r, svgPip(card.suit));
     el.append(i);
@@ -201,6 +201,23 @@ const drum = (() => {
   };
 })();
 
+// Smoked paper is never one flat black: the soot goes on in soft vertical bands as the drum
+// turns over the flame. Drawn only on the dark record, from a fixed seed so it never shimmers.
+function smoke(g, w, h) {
+  if (!matchMedia('(prefers-color-scheme: dark)').matches) return;
+  let a = 7;
+  const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  g.save();
+  for (let i = 0; i < Math.round(w / 9); i++) {
+    const x = rnd() * w, bw = 6 + rnd() * 46, light = rnd() > 0.45;
+    const grad = g.createLinearGradient(x, 0, x + bw, 0);
+    const c = light ? '241, 233, 214' : '0, 0, 0', peak = light ? 0.012 + rnd() * 0.022 : 0.08 + rnd() * 0.14;
+    grad.addColorStop(0, `rgba(${c}, 0)`); grad.addColorStop(0.5, `rgba(${c}, ${peak})`); grad.addColorStop(1, `rgba(${c}, 0)`);
+    g.fillStyle = grad; g.fillRect(x, 0, bw, h);
+  }
+  g.restore();
+}
+
 // ---------- the sheet ----------
 function sheetLayout(cssW) {
   const narrow = cssW < 560;
@@ -216,7 +233,7 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
   // the record's own colours: ink on paper in the light theme, scratches through soot in the dark
   const ink = cssVar('--rec-ink'), soft = cssVar('--rec-soft'), brass = cssVar('--rec-brass'), red = cssVar('--rec-red'), paper = cssVar('--rec');
   const faint = cssVar('--rec-faint'), tellShade = cssVar('--rec-tell');
-  g.fillStyle = paper; g.fillRect(0, 0, cssW, cssH);
+  g.fillStyle = paper; g.fillRect(0, 0, cssW, cssH); smoke(g, cssW, cssH);
   const maxDur = Math.max(...passes.map((p) => p.dur));
   const xOf = (ms) => lay.L + (ms / maxDur) * (cssW - lay.L - lay.R);
   const hearts = passes.flatMap((p) => p.heart.map((h) => h[1])).sort((a, b) => a - b);
@@ -287,8 +304,9 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
   // time axis: seconds into each pass
   const yA = passes.length * (lay.label + lay.strip + lay.gap) + 2;
   g.fillStyle = soft; g.font = `400 ${lay.font}px Besley`; g.textBaseline = 'top';
-  for (let s = 0; s * 1000 <= maxDur; s += 15) {
-    const x = Math.round(xOf(s * 1000));
+  const lead0 = passes[0]?.marks[0]?.at ?? 0; // each strip starts a moment before its first card
+  for (let s = 0; s * 1000 + lead0 <= maxDur; s += 15) {
+    const x = Math.round(xOf(s * 1000 + lead0));
     g.fillRect(x, yA - 7, 1, s % 30 === 0 ? 5 : 3);
     if (s % 30 === 0) { g.textAlign = s ? 'center' : 'left'; g.fillText(`${s} s`, x, yA + 2); }
   }
@@ -336,7 +354,7 @@ const TELL_NOTE = { breath: 'your breathing goes quiet', heart: 'your heart slow
 function drawMoment(cssW, dpr, { sheet, guess }) {
   const tell = sheet.tell, pass = sheet.passes.find((p) => p.series === tell.series);
   const narrow = cssW < 560;
-  const H = narrow ? 200 : 208, L = narrow ? 86 : 116, R = narrow ? 10 : 16, top = 30, bot = H - 26, hgt = bot - top;
+  const H = narrow ? 200 : 200, L = narrow ? 94 : 116, R = narrow ? 10 : 16, top = 30, bot = H - 26, hgt = bot - top;
   const t0 = tell.at - 4000, t1 = Math.min(tell.at + 13000, pass.dur);
   const xOf = (ms) => L + ((ms - t0) / (tell.at + 13000 - t0)) * (cssW - L - R);
   const layer = () => { const c = document.createElement('canvas'); c.width = Math.round(cssW * dpr); c.height = Math.round(H * dpr); const g = c.getContext('2d'); g.scale(dpr, dpr); return [c, g]; };
@@ -349,7 +367,7 @@ function drawMoment(cssW, dpr, { sheet, guess }) {
   const names = { breath: 'breathing', heart: 'heart rate', skin: 'skin response' };
 
   // the paper, its rules, a tick for every second
-  b.fillStyle = paper; b.fillRect(0, 0, cssW, H);
+  b.fillStyle = paper; b.fillRect(0, 0, cssW, H); smoke(b, cssW, H);
   b.fillStyle = faint; b.fillRect(L, top, cssW - L - R, 1); b.fillRect(L, bot, cssW - L - R, 1);
   b.font = `400 ${narrow ? 11 : 12}px Besley`; b.textBaseline = 'top';
   for (let s = -4; s <= 13; s++) {
@@ -373,6 +391,7 @@ function drawMoment(cssW, dpr, { sheet, guess }) {
     const label = names[key], y = (y1 + y2) / 2;
     b.textAlign = 'right'; b.fillStyle = key === lead ? ink : soft; b.fillText(label, L - (narrow ? 8 : 12), y); b.textAlign = 'left';
   }
+  if ((pass.blinks ?? []).some((t) => t >= t0 && t <= t1)) { b.textAlign = 'right'; b.fillStyle = lead === 'blinks' ? ink : soft; b.fillText('blinks', L - (narrow ? 8 : 12), bot - 5); b.textAlign = 'left'; }
 
   // the ink
   const hearts = sheet.passes.flatMap((p) => p.heart.map((h) => h[1])).sort((a, c) => a - c);
@@ -391,22 +410,25 @@ function drawMoment(cssW, dpr, { sheet, guess }) {
   const heavy = (key, w) => (key === lead ? w * 1.75 : w);
   k.strokeStyle = ink; k.lineJoin = 'round'; k.lineCap = 'round';
   k.lineWidth = heavy('breath', 1.5); trace(pass.breath, bands.breath);
-  const beats = pass.heart.filter(([t]) => t >= t0 && t <= t1);
+  // a beat either side of the window, clipped at the strip's edge, so the line runs the full width
+  const beats = pass.heart.filter(([t]) => t >= t0 - 2500 && t <= t1 + 2500);
+  k.save(); k.beginPath(); k.rect(xOf(Math.max(t0, 0)), top, xOf(t1) - xOf(Math.max(t0, 0)), hgt); k.clip();
   const yHeart = (bpm) => yIn(bands.heart, Math.min(1, Math.max(0, (bpm - hLo) / ((hHi - hLo) || 1))));
   k.lineWidth = heavy('heart', 1.3); k.lineCap = 'butt'; k.setLineDash([4.5, 2.5]); k.beginPath();
   let prevT = null;
   for (const [t, bpm] of beats) { if (prevT != null && t - prevT < 2500) k.lineTo(xOf(t), yHeart(bpm)); else k.moveTo(xOf(t), yHeart(bpm)); prevT = t; }
   k.stroke();
   if (pass.skin) { k.setLineDash([0.1, heavy('skin', 2.4) * 1.5]); k.lineCap = 'round'; k.lineWidth = heavy('skin', 2.4); trace(pass.skin, bands.skin); }
+  k.restore();
   k.setLineDash([]); k.lineCap = 'butt'; k.fillStyle = ink;
-  for (const t of pass.blinks ?? []) if (t >= t0 && t <= t1) k.fillRect(xOf(t) - 0.5, bot - 7, 1.5, 6);
+  for (const t of pass.blinks ?? []) if (t >= t0 && t <= t1) k.fillRect(xOf(t) - 0.5, bot - 8, 1.5, 7);
 
   // where it moved most, ringed, with what it did
   let at = null;
   const w0 = tell.at + 1000, w1 = t1;
   const binAt = (vals, pick) => { let best = null; for (let i = Math.ceil(w0 / sheet.binMs); i <= Math.floor(w1 / sheet.binMs) && i < vals.length; i++) if (vals[i] != null && (best == null || pick(vals[i], vals[best]))) best = i; return best; };
   if (lead === 'skin' && pass.skin) { const i = binAt(pass.skin, (a, c) => a > c); if (i != null) at = [xOf(i * sheet.binMs), yIn(bands.skin, pass.skin[i])]; }
-  else if (lead === 'heart') { const lows = beats.filter(([t]) => t >= w0); const m = lows.sort((a, c) => a[1] - c[1])[0]; if (m) at = [xOf(m[0]), yHeart(m[1])]; }
+  else if (lead === 'heart') { const lows = beats.filter(([t]) => t >= w0 && t <= w1); const m = lows.sort((a, c) => a[1] - c[1])[0]; if (m) at = [xOf(m[0]), yHeart(m[1])]; }
   else if (lead === 'breath') { const i = Math.round((tell.at + 6500) / sheet.binMs); if (pass.breath[i] != null) at = [xOf(i * sheet.binMs), yIn(bands.breath, pass.breath[i])]; }
   else if (lead === 'blinks') at = [xOf(tell.at + 7500), bot - 4];
   if (at) {
@@ -633,7 +655,7 @@ function fan() {
   $('intro-cards').replaceChildren(...config.cards.map((c, k) => {
     const el = cardEl(c);
     // one pivot below the hand, as held cards turn: each card covers the lower index of the last
-    el.style.transform = `rotate(${(k - (n - 1) / 2) * 7.5}deg)`;
+    el.style.setProperty('--k', k - (n - 1) / 2);
     return el;
   }));
 }

@@ -142,7 +142,7 @@ a:hover { text-decoration-color: currentColor; }
 figcaption { color: var(--muted); font-size: var(--step--1); line-height: 1.45; }
 figcaption b { color: var(--text); font-weight: 800; }
 /* the record itself is an object: a strip of smoked paper on the lacquer */
-.evidence { margin: 0; background: var(--rec); color: var(--rec-ink); box-shadow: 0 0 0 1px var(--panel-ring), var(--lift); }
+.evidence { margin: 0; background: var(--rec); color: var(--rec-ink); box-shadow: 0 0 0 1px var(--panel-ring), var(--lift-small); }
 @media (prefers-color-scheme: light) {
   .evidence { background: none; box-shadow: none; }
 }
@@ -167,6 +167,7 @@ figcaption b { color: var(--text); font-weight: 800; }
   font-weight: 800; font-size: calc(var(--w) * 0.16); line-height: 1;
   letter-spacing: -0.04em; font-variant-numeric: lining-nums;
 }
+.card .idx.two { font-size: calc(var(--w) * 0.138); letter-spacing: -0.09em; }
 .card .idx.tl { top: calc(var(--w) * 0.06); left: calc(var(--w) * 0.055); }
 .card .idx.br { bottom: calc(var(--w) * 0.06); right: calc(var(--w) * 0.055); transform: rotate(180deg); }
 .card .idx svg { width: calc(var(--w) * 0.11); height: calc(var(--w) * 0.11); }
@@ -187,9 +188,9 @@ figcaption b { color: var(--text); font-weight: 800; }
 .wordmark { width: min(100%, 470px); height: auto; }
 .hero-text .lede { max-width: 24ch; font-size: var(--step-2); line-height: 1.25; font-weight: 400; }
 /* the fan sits under the promise and reaches across the gutter onto the plate */
-.fan { --fan-r: 720px; grid-area: fan; position: relative; z-index: 3; height: 236px; width: calc(100% + 96px); margin: 26px 0 0 40px; }
+.fan { --fan-r: 720px; --fan-step: 7.5deg; grid-area: fan; position: relative; z-index: 3; height: 236px; width: calc(100% + 96px); margin: 26px 0 0 40px; }
 /* held cards turn on one pivot below the hand, so each covers the lower index of the last */
-.fan .card { --w: 124px; position: absolute; top: 0; left: calc(50% - var(--w) / 2); transform-origin: 50% calc(50% + var(--fan-r)); }
+.fan .card { --w: 124px; position: absolute; top: 0; left: calc(50% - var(--w) / 2); transform-origin: 50% calc(50% + var(--fan-r)); transform: rotate(calc(var(--k) * var(--fan-step))); }
 .hero-print {
   grid-area: print; width: calc(100% + 120px); margin-right: -120px; margin-top: 8px;
   position: relative; z-index: 1;
@@ -306,7 +307,7 @@ button { font: inherit; cursor: pointer; }
 .chrono span::before { content: ''; width: 1px; height: 100%; background: var(--muted); }
 .chrono span.done { height: 13px; }
 .chrono span.done::before { width: 2px; background: var(--text); }
-#hold { display: grid; justify-items: center; gap: 12px; text-align: center; max-width: 40ch; padding: 12px 0; }
+#hold { display: grid; justify-items: center; gap: 20px; text-align: center; max-width: 40ch; padding: 12px 0; }
 #hold .oval { width: 220px; }
 .hold-line { margin: 0; font-size: var(--step-1); line-height: 1.35; }
 
@@ -321,7 +322,7 @@ button { font: inherit; cursor: pointer; }
 #answer-title .name { display: inline-block; font-size: clamp(var(--step-3), 6.2vw, var(--step-5)); line-height: 1.02; letter-spacing: -0.02em; }
 /* the moment: a length of the record cut out and enlarged, soot in the dark, the page in the light */
 .moment { margin: 2px 0 0; display: grid; gap: 14px; }
-#moment { width: 100%; display: block; background: var(--rec); box-shadow: 0 0 0 1px var(--panel-ring), var(--lift-small); }
+#moment { width: 100%; display: block; background: var(--rec); box-shadow: 0 0 0 1px var(--panel-ring); }
 @media (prefers-color-scheme: light) { #moment { box-shadow: none; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); } }
 .tell { margin: 0; color: var(--text); font-size: var(--step-0); line-height: 1.5; max-width: 62ch; }
 /* the verdict follows the name: as large as the claim it settles */
@@ -345,15 +346,17 @@ button { font: inherit; cursor: pointer; }
 .sheet-key .key-jk::before { display: none; }
 /* the question sits under the reveal, in the first view. A tap picks a card; the plate
    beside it tells me, because the card goes in the record once and stays there. */
-#truth-ask { margin-top: 36px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 44px; align-items: center; }
+#truth-ask { margin-top: 32px; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(190px, auto); gap: 6px 44px; align-items: center; }
 #truth-ask > p { grid-column: 1 / -1; margin: 0; font-size: var(--step-1); }
 .row { display: flex; gap: 14px; flex-wrap: wrap; }
 #truth-cards { flex-wrap: nowrap; gap: 12px; }
 #truth-cards .card { --w: 104px; }
 #truth-cards .card[aria-pressed="true"] { transform: translateY(-8px); }
-#truth-cards.picking .card[aria-pressed="false"] { opacity: 0.45; }
-#truth-confirm { display: grid; justify-items: start; gap: 2px; }
-#truth-picked { margin: 0 0 10px; font-size: var(--step-0); max-width: 30ch; }
+/* the five not picked step back into shade, still paper, not see-through */
+#truth-cards.picking .card[aria-pressed="false"] { filter: brightness(0.72) saturate(0.7); }
+/* the confirm is no taller than the cards, so nothing below moves when it appears */
+#truth-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; }
+#truth-picked { flex: 1 0 100%; margin: 0 0 8px; font-size: var(--step-0); max-width: 44ch; }
 .row.small button.card { border: 0; padding: 0; font: inherit; cursor: pointer; }
 .how { margin-top: 72px; }
 .how h2 { font-size: var(--step-2); }
@@ -374,7 +377,7 @@ button { font: inherit; cursor: pointer; }
   padding: 5px 0; border-bottom: 1px solid var(--hair); font-variant-numeric: tabular-nums;
 }
 .order li::before { content: counter(o); width: 1.2em; color: var(--muted); font-size: var(--step--1); }
-.order .z { margin-left: auto; color: var(--muted); font-size: var(--step--1); }
+.order .z { margin-left: auto; color: var(--text); font-size: var(--step-0); }
 .order li.mine .nm { font-weight: 800; }
 .order li.mine::before, .order li.mine .z { color: var(--brass); }
 .bysignal { margin: 0 0 10px; color: var(--muted); font-size: var(--step--1); }
@@ -397,7 +400,8 @@ button { font: inherit; cursor: pointer; }
   .wordmark { width: min(100%, 300px); }
   .hero-text .lede { font-size: var(--step-1); }
   /* the outer cards tip outward by about half a card, so the fan keeps that much clear */
-  .fan { --fan-r: 300px; width: auto; height: 150px; margin: 18px 40px 0; }
+  /* a phone opens the fan wider, so every pip still shows */
+  .fan { --fan-r: 290px; --fan-step: 10deg; width: auto; height: 164px; margin: 20px 0 0; }
   .fan .card { --w: 80px; }
   .hero-print { width: calc(100% + 40px); margin: 26px -40px 0 0; }
   .hero-print figcaption { margin-left: 0; font-size: var(--step--1); padding-right: 40px; }
@@ -417,7 +421,7 @@ button { font: inherit; cursor: pointer; }
   #answer-title .name { font-size: clamp(2.3rem, 12.4vw, 3.4rem); line-height: 1; }
   .moment { margin: 4px -18px 0; }
   .moment figcaption { padding: 0 18px; }
-  #truth-ask { grid-template-columns: minmax(0, 1fr); margin-top: 32px; }
+  #truth-ask { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 14px; margin-top: 32px; }
   #truth-cards { container-type: inline-size; }
   #truth-cards .card { --w: min(104px, calc((100cqi - 60px) / 6)); }
   #truth-confirm { margin-top: 6px; }
