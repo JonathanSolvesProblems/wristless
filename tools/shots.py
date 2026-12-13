@@ -8,7 +8,7 @@ then point this at it:
     py tools/shots.py http://127.0.0.1:4748/ .design/shots/round-1
 
 Screens: intro, settle, reading, hold, answer (the reveal), truth (after the player shows
-their paper), at 1280x720 and 390x844, dark and light. Writes one PNG per screen plus
+their paper), talk (the cue when the SDK sees talking), erased (after Erase this reading), at 1280x720 and 390x844, dark and light. Writes one PNG per screen plus
 contact.png.
 """
 import base64, json, shutil, sys, time, urllib.request
@@ -55,6 +55,8 @@ STATES = {
     'answer': EV['answer'],
     'confirm': EV['answer'],
     'truth': EV['answer'],
+    'talk': EV['reading'] + [{'type': 'cue', 'cue': 'talk'}],
+    'erased': EV['answer'],
 }
 
 shots = []
@@ -64,7 +66,7 @@ with sync_playwright() as p:
         for (w, h, tag) in ((1280, 720, 'desk'), (390, 844, 'phone')):
             for name, events in STATES.items():
                 if ONLY and name not in ONLY: continue
-                ctx = browser.new_context(viewport={'width': w, 'height': h}, color_scheme=theme, reduced_motion='reduce' if name in ('confirm', 'truth') else 'no-preference')
+                ctx = browser.new_context(viewport={'width': w, 'height': h}, color_scheme=theme, reduced_motion='reduce' if name in ('confirm', 'truth', 'erased') else 'no-preference')
                 page = ctx.new_page()
                 page.goto(BASE + '?design=1')
                 page.wait_for_timeout(700)  # EventSource connects
@@ -74,16 +76,21 @@ with sync_playwright() as p:
                     for e in EV.get('settleTail', []):  # live samples keep arriving, as from the server
                         emit(e); time.sleep(0.25)
                 else:
-                    page.wait_for_timeout(3200 if name in ('answer', 'confirm', 'truth') else 900)
-                if name in ('confirm', 'truth'):
+                    page.wait_for_timeout(3200 if name in ('answer', 'confirm', 'truth', 'erased') else 900)
+                if name in ('confirm', 'truth', 'erased'):
                     reset_reading()
                     page.click('#truth-cards [data-id="QH"]')  # a tap only picks the card
                     page.wait_for_timeout(300)
-                if name == 'truth':
+                if name in ('truth', 'erased'):
                     page.click('#truth-yes')
                     page.wait_for_timeout(1200)
+                if name == 'erased':
+                    page.click('#erase')
+                    page.wait_for_timeout(200)
+                    page.click('#erase-yes')
+                    page.wait_for_timeout(600)
                 f = OUT / f'{name}-{tag}-{theme}.png'
-                page.screenshot(path=str(f), full_page=name in ('intro', 'answer', 'confirm', 'truth'))
+                page.screenshot(path=str(f), full_page=name in ('intro', 'answer', 'confirm', 'truth', 'erased'))
                 shots.append((f'{name} {tag} {theme}', f))
                 ctx.close()
     browser.close()

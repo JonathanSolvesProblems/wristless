@@ -42,15 +42,16 @@
       <div class="patter live-only">
         <h2 id="how-title">Before the cards pass</h2>
         <p>Write one of these six cards on a scrap of paper and keep it out of sight. Sit back, so the camera sees your face and the top of your chest.</p>
-        <p>The cards pass three times. When yours comes up, give nothing away. Stay still and quiet, and let me do the work.</p>
+        <p>The cards pass three times, about five minutes in all. When yours comes up, give nothing away. Stay still and quiet, and let me do the work.</p>
       </div>
       <div class="form live-only">
         <label class="field">Your first name, for the record (optional) <input id="player" maxlength="40" autocomplete="off"></label>
         <label class="field" id="camera-field">Camera <select id="camera"></select></label>
         <p class="field camera-one hidden" id="camera-one"></p>
-        <label class="consent"><input type="checkbox" id="consent"> <span>I agree to be read. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop. No video is saved or sent. The reading's numbers are saved on this laptop.</span></label>
+        <label class="consent"><input type="checkbox" id="consent"> <span>I agree to be read. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop. No video is saved or sent. The reading's numbers are saved on this laptop, and I can erase them after.</span></label>
         <button id="start" class="action">I've written my card down</button>
         <p id="intro-msg" class="msg" role="status"></p>
+        <button id="erase-stopped" class="plain hidden">Erase what was recorded</button>
       </div>
     </div>
     <footer class="colophon">
@@ -75,6 +76,7 @@
       <div class="glass">
         <div class="oval"><canvas id="preview" width="384" height="216" aria-label="What the camera sees"></canvas></div>
         <p id="pens" class="pens" role="status">Looking for your face.</p>
+        <p id="rates" class="rates" aria-live="off"></p>
         <p class="glass-note">Keep your head in the upper half of the oval, the top of your chest showing below it.</p>
         <p id="hint" class="msg" role="status"></p>
         <button class="plain stop" data-stop>Stop the reading</button>
@@ -84,11 +86,11 @@
 
   <section id="reading" class="screen" aria-label="The reading">
     <div class="mount">
-      <p id="still" class="whisper">Give nothing away. Stay still.</p>
+      <p id="still" class="whisper" aria-live="polite">Give nothing away. Stay still.</p>
       <div id="stage"><div id="slot" class="slot"></div></div>
       <div id="hold" class="hidden" role="alert">
         <div class="oval"><canvas id="hold-preview" width="384" height="216" aria-label="What the camera sees"></canvas></div>
-        <p class="hold-line">I lost your heartbeat for a moment. <span id="hold-hint"></span></p>
+        <p class="hold-line"><span id="hold-what">I lost your heartbeat for a moment.</span> <span id="hold-hint"></span></p>
         <p class="whisper">The next card waits until I can see you again.</p>
       </div>
       <div class="mount-foot">
@@ -101,10 +103,10 @@
   <section id="guess" class="screen" aria-labelledby="guess-title">
     <header class="guess-head">
       <h2 id="guess-title">Which card did they write?</h2>
-      <p class="lede">This is the sheet I read: one strip for each pass, every card marked where it came up. Look for the card where the breathing goes quiet, the heart slows or the skin response rises, pass after pass.</p>
+      <p class="lede">This is the sheet I read: one strip for each pass, every card marked where it came up. Look for the card where the breathing goes quiet, the heart slows or the skin response rises, pass after pass. <span class="swipe">Slide the sheet sideways to read it all.</span></p>
     </header>
     <figure class="evidence">
-      <canvas id="guess-sheet" role="img" aria-label="The sheet from the drum: one strip per pass, the player's breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
+      <div class="sheet-scroll"><canvas id="guess-sheet" role="img" aria-label="The sheet from the drum: one strip per pass, the player's breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas></div>
       <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
     </figure>
     <div class="guess-pick">
@@ -142,8 +144,8 @@
       <p id="share-done" class="hidden" aria-live="polite"><span id="share-said"></span> <button id="share-undo" class="plain">Take it back</button></p>
     </div>
     <figure class="evidence">
-      <p class="sheet-lead">The whole sheet off the drum, one strip for each pass.</p>
-      <canvas id="sheet" role="img" aria-label="The sheet from the drum: one strip per pass, your breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
+      <p class="sheet-lead">The whole sheet off the drum, one strip for each pass. <span class="swipe">Slide it sideways to read it all.</span></p>
+      <div class="sheet-scroll"><canvas id="sheet" role="img" aria-label="The sheet from the drum: one strip per pass, your breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas></div>
       <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-mine">the card I named</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
     </figure>
     <section class="how" aria-labelledby="how-read">
@@ -166,6 +168,15 @@
         </div>
       </div>
     </section>
+    <div id="erase-box" class="erase live-only">
+      <button id="erase" class="plain">Erase this reading</button>
+      <div id="erase-confirm" class="hidden">
+        <p id="erase-ask"></p>
+        <button id="erase-yes" class="plain">Yes, erase it</button>
+        <button id="erase-no" class="plain">Keep it</button>
+      </div>
+      <p id="erase-done" class="hidden" aria-live="polite"></p>
+    </div>
     <button id="again" class="plain live-only">Read someone else</button>
     <button class="plain to-shelf library-only">Back to the library</button>
     <footer class="colophon">

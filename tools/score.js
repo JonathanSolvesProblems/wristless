@@ -1,66 +1,100 @@
-// Re-score every saved reading with the current reader and write a summary.
+// Score every saved reading and write a summary for the post and the video.
 //
-//   node tools/score.js                     readings/  -> results/summary.json
-//   node tools/score.js tmp/sessions pilot  tmp/sessions -> results/pilot.json
+//   npm run results     tmp/sessions -> results/summary.json
+//   npm run pilot       tmp/sessions -> results/pilot.json
+//   node tools/score.js <folder> <name> [--simulated]
 //
-// Only readings with a recorded truth count. For each: the named card, the player's own
-// card, whether it hit, the rank of the true card, and what each signal alone would have
-// named (the ablation). Chance is 1 in 6 for a hit and 2 in 6 for the top two.
+// The headline is what Wristless said live, saved before the player told their card, so no
+// later change to the code can move it. Readings taken after the git tag reading-freeze are
+// the graded ones; readings before it are the pilot, reported apart.
+//
+// The current code also scores each reading again, for what each signal alone would have
+// named (the ablation) and Lykken's points. Those numbers are labelled "rescored".
+//
+// A reading its player erased (src/erase.js) counts with the answer it saved live; it has no
+// signals left, so it is not in the rescored numbers. Nothing that names or dates a player to
+// the minute goes in the file: no reading ids (they are start times), no names, no pulse.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { read } from '../src/reader.js';
 import { FEATURE_KEYS } from '../src/features.js';
+import { freezeTime } from '../src/freeze.js';
 
-// Simulated readings (SIMULATE=1) never count unless --simulated is given, and then only
-// simulated ones do, so the two can never be mixed in one summary.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Simulated readings never count unless --simulated is given, and then only simulated ones
+// do, so the two can never be mixed in one summary.
 const args = process.argv.slice(2);
 const SIMULATED = args.includes('--simulated');
-const [dir = 'readings', name = 'summary'] = args.filter((a) => !a.startsWith('--'));
+const [dir = 'tmp/sessions', name = 'summary'] = args.filter((a) => !a.startsWith('--'));
 if (!fs.existsSync(dir)) { console.error(`No folder ${dir}`); process.exit(1); }
 
-const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+const frozenAt = freezeTime(ROOT);
+const localDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
 const rows = [];
-for (const f of files) {
+const names = new Set();
+for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
   const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-  if (!s.truth || !s.samples) continue;
   if (!!s.simulated !== SIMULATED) continue;
-  const pres = s.presentations.filter(Boolean).map((p) => ({ ...p, shownAt: Number.isFinite(p.shownAt) ? p.shownAt : p.sentAt }));
-  const r = read({ samples: s.samples, presentations: pres, cards: s.cards });
+  if (!s.truth || !s.answer) continue; // no card told: nothing to grade
   const truth = s.truth.card;
-  const rankOf = r.ranking.findIndex((x) => x.card === truth) + 1;
-  rows.push({
-    id: s.id,
-    player: s.player || null,
+  const order = s.erased ? (s.answer.order ?? []) : (s.answer.ranking ?? []).map((r) => r.card);
+  const rankOf = order.indexOf(truth) + 1;
+  const row = {
+    date: localDate(s.startedAt),
+    graded: frozenAt ? s.startedAt > frozenAt : false,
+    erased: !!s.erased,
     truth,
-    guess: r.guess,
-    savedGuess: s.answer?.guess ?? null, // what the app said live, before the truth was entered
-    hit: r.guess === truth,
+    live: s.answer.guess,
+    hit: s.answer.guess === truth,
     top2: rankOf > 0 && rankOf <= 2,
     rankOfTruth: rankOf || null,
-    margin: r.margin == null ? null : Math.round(r.margin * 1000) / 1000,
-    lykkenHit: r.lykkenGuess === truth,
-    bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, r.bySignal[k] === truth])),
-    voids: r.voids.length,
-    beats: r.signal.beats,
-    rates: r.signal.rates,
-  });
+    holds: s.erased ? null : (s.holds ?? []).length,
+    rescored: null,
+  };
+  if (!s.erased && Array.isArray(s.samples)) {
+    const pres = s.presentations.filter(Boolean).map((p) => ({ ...p, shownAt: Number.isFinite(p.shownAt) ? p.shownAt : p.sentAt }));
+    const r = read({ samples: s.samples, presentations: pres, cards: s.cards });
+    row.rescored = {
+      guess: r.guess,
+      sameAsLive: r.guess === s.answer.guess,
+      lykkenHit: r.lykkenGuess === truth,
+      voids: r.voids.length,
+      bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, r.bySignal[k] === truth])),
+    };
+  }
+  if (s.player && !s.erased) names.add(s.player.trim().toLowerCase());
+  rows.push(row);
 }
 
-const n = rows.length;
-const count = (fn) => rows.filter(fn).length;
+function tally(rs) {
+  const n = rs.length, count = (fn) => rs.filter(fn).length;
+  const re = rs.filter((r) => r.rescored);
+  return {
+    readings: n,
+    hits: count((r) => r.hit),
+    top2: count((r) => r.top2),
+    chance: { hit: n / 6, top2: (2 * n) / 6 },
+    meanRankOfTruth: n ? Math.round((rs.reduce((p, r) => p + (r.rankOfTruth ?? 3.5), 0) / n) * 100) / 100 : null,
+    erased: count((r) => r.erased),
+    rescored: {
+      readings: re.length,
+      sameAsLive: re.filter((r) => r.rescored.sameAsLive).length,
+      lykkenHits: re.filter((r) => r.rescored.lykkenHit).length,
+      voidedPasses: re.reduce((p, r) => p + r.rescored.voids, 0),
+      bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, re.filter((r) => r.rescored.bySignal[k]).length])),
+    },
+  };
+}
+
 const summary = {
   scoredAt: new Date().toISOString(),
-  folder: dir,
   simulated: SIMULATED,
-  readings: n,
-  players: [...new Set(rows.map((r) => r.player ?? 'anonymous'))].length,
-  hits: count((r) => r.hit),
-  top2: count((r) => r.top2),
-  chance: { hit: n / 6, top2: (2 * n) / 6 },
-  liveAnswerHits: count((r) => r.savedGuess === r.truth),
-  lykkenHits: count((r) => r.lykkenHit),
-  bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, count((r) => r.bySignal[k])])),
-  meanRankOfTruth: n ? Math.round((rows.reduce((p, r) => p + (r.rankOfTruth ?? 3.5), 0) / n) * 100) / 100 : null,
+  frozenAt: frozenAt ? new Date(frozenAt).toISOString() : null,
+  namedPlayers: names.size, // distinct first names given; readings without a name are not counted here
+  graded: tally(rows.filter((r) => r.graded)),
+  pilot: tally(rows.filter((r) => !r.graded)),
   rows,
 };
 
@@ -69,6 +103,14 @@ const outDir = SIMULATED ? 'tmp' : 'results';
 fs.mkdirSync(outDir, { recursive: true });
 const out = path.join(outDir, `${name}.json`);
 fs.writeFileSync(out, JSON.stringify(summary, null, 1));
-console.log(`${n} readings, ${summary.players} players: named the card ${summary.hits} times (chance ${summary.chance.hit.toFixed(1)}), top two ${summary.top2} (chance ${summary.chance.top2.toFixed(1)}), mean rank of the true card ${summary.meanRankOfTruth} (chance 3.5).`);
-console.log('Each signal alone:', Object.entries(summary.bySignal).map(([k, v]) => `${k} ${v}`).join(', '));
-console.log(`Lykken points: ${summary.lykkenHits}. Live answers that matched: ${summary.liveAnswerHits}. Wrote ${out}`);
+
+const line = (label, t) => {
+  if (!t.readings) { console.log(`${label}: no readings.`); return; }
+  console.log(`${label}: named the card live in ${t.hits} of ${t.readings} readings (chance ${t.chance.hit.toFixed(1)}), top two ${t.top2} (chance ${t.chance.top2.toFixed(1)}), mean rank of the true card ${t.meanRankOfTruth} (chance 3.5).${t.erased ? ` ${t.erased} erased by their players, counted with the answer saved live.` : ''}`);
+  const r = t.rescored;
+  if (r.readings) console.log(`  rescored with today's code (${r.readings} with signals): same answer as live in ${r.sameAsLive}; Lykken points named it ${r.lykkenHits}; each signal alone: ${Object.entries(r.bySignal).map(([k, v]) => `${k} ${v}`).join(', ')}; ${r.voidedPasses} passes not counted.`);
+};
+console.log(frozenAt ? `Scoring frozen ${summary.frozenAt} (tag reading-freeze).` : 'No reading-freeze tag yet: every reading is pilot.');
+line('Graded', summary.graded);
+line('Pilot', summary.pilot);
+console.log(`${summary.namedPlayers} named players. Wrote ${out}`);

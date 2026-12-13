@@ -8,7 +8,15 @@ The method is the Concealed Information Test from psychophysiology: one item you
 
 Read the people Wristless read, with no camera and no key: [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/). Each sheet there is a real reading its player chose to share. Name their card, then see what Wristless named.
 
-Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09), December 2026. Work in progress.
+Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09), December 2026.
+
+## Trying it
+
+- **No camera, no key:** the [library](https://jonathansolvesproblems.github.io/wristless/). Pick a sheet, name the card, then see what Wristless said and what the player wrote.
+- **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A simulated sensor makes up the signals, and every screen says so.
+- **The real thing:** `npm start` with a Presage key and a webcam, below.
+- **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop, before any game code was written, is in [`results/sdk-notes.md`](results/sdk-notes.md).
+- **Checking the numbers yourself:** `npm run check` scores every published reading again and compares it with what Wristless said live.
 
 ## How to run it
 
@@ -57,13 +65,16 @@ To film the screen during each reading for a video, start it with `npm run start
 After the reveal, Wristless asks the player whether a stranger may try to read them. Readings whose players said yes go into a public library, where anyone can study a sheet and name the card before Wristless shows its answer:
 
 ```bash
-npm run library   # copy the shared readings from tmp/sessions into library/
-npm run site      # build the library page into site/
+npm run library           # copy the shared readings from tmp/sessions into library/
+npm run publish-library   # put library/ on GitHub and rebuild the page
+npm run site              # or build the page locally into site/
 ```
+
+The library is published as the branch `library`: one commit holding only `library/`, replaced at every publish, so a reading its player takes back or erases is gone from GitHub at the next publish instead of staying in an old commit. `library/` is not part of `main`. The page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) is built from that branch by `.github/workflows/pages.yml`.
 
 A library entry whose reading is no longer in `tmp/sessions` is kept, with a warning, because its player can no longer take it back from the reveal; `node tools/library.js --prune` removes such entries.
 
-Pushing `library/` publishes the page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) through GitHub Pages (`.github/workflows/pages.yml`). Each reading in the library carries its samples, packed, with times counted from the start of the reading. Anyone can score every one of them again with the same code and compare with what Wristless said live, before it knew the card:
+Each reading in the library carries its samples, packed, with times counted from the start of the reading. Anyone can score every one of them again with the same code and compare with what Wristless said live, before it knew the card (it fetches the `library` branch first):
 
 ```bash
 npm run check
@@ -85,11 +96,19 @@ Run one full reading through the server's real HTTP path on the simulator, with 
 npm run e2e
 ```
 
+## Results
+
+`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file holds no names, no reading ids and no times of day.
+
 ## Privacy
 
-The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers (signal values over time, the cards shown and when, the answer) on your laptop.
+The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers (signal values over time, the cards shown and when, the answer) on your laptop, until the player erases it.
 
-A reading leaves the laptop only if its player says yes after the reveal, once they have told their card, and only when the library is exported and pushed. It carries the signals, the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. It is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. They can take it back until the next export. A rehearsal can never be shared.
+"Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. One line stays: the card Wristless named and the card the player wrote, so an erased miss still counts as a miss in the results.
+
+A reading leaves the laptop only if its player says yes after the reveal, once they have told their card, and only when the library is published. It carries the signals, the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. It is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. Taking it back or erasing it removes it at the next publish (see "The library"). A rehearsal can never be shared.
+
+The server listens on 127.0.0.1 only and answers only its own page: a request from another website, or one that is not JSON, is refused, so no other page can start the camera.
 
 ## License
 

@@ -1,4 +1,5 @@
-# The public library page (GitHub Pages): re-score every shared reading, then build the page.
+# The public library page (GitHub Pages): fetch the shared readings from the branch `library`
+# (one commit, replaced at each publish), re-score every one of them, then build the page.
 # A reading whose re-score disagrees with what Wristless said live (after the scoring freeze)
 # stops the deploy.
 name: Library page
@@ -6,8 +7,8 @@ name: Library page
 on:
   push:
     branches: [main]
-    paths: ['ui/**', 'library/**', 'src/**', 'tools/build-site.js', 'tools/library.js', '.github/workflows/pages.yml']
-  workflow_dispatch:
+    paths: ['ui/**', 'src/**', 'tools/build-site.js', 'tools/library.js', '.github/workflows/pages.yml']
+  workflow_dispatch: # npm run publish-library starts this after pushing the library branch
 
 permissions:
   contents: read
@@ -28,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Fetch the shared readings
+        run: node tools/library.js fetch
       - name: Re-score every reading in the library
         run: node tools/library.js check
       - name: Build the page

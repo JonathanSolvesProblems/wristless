@@ -3,6 +3,12 @@
 //   node tools/library.js          copy every shared reading from tmp/sessions into library/
 //   node tools/library.js --prune  the same, and remove library entries with no reading left here
 //   node tools/library.js check    re-score every reading in library/ and compare (npm run check)
+//   node tools/library.js fetch    copy the published library (branch `library`) into library/
+//   node tools/library.js publish  push library/ as the branch `library`, then rebuild the page
+//
+// The published library lives on its own branch, one commit that each publish replaces, never
+// in main's history. A reading its player takes back (or erases) is gone from GitHub at the
+// next publish, not kept in an old commit. library/ is not in main (see .gitignore).
 //
 // A reading goes in only if its player said yes after the reveal (the share question), told
 // their card first, and it was not a rehearsal. Each one becomes two files:
@@ -21,6 +27,7 @@ import { publicView, packSamples, unpackSamples, relativePresentations } from '.
 import { read } from '../src/reader.js';
 import { FEATURE_KEYS } from '../src/features.js';
 import { CARDS, BUFFER, TIMING } from '../src/protocol.js';
+import { freezeTime as freezeAt } from '../src/freeze.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIB = path.resolve(ROOT, process.env.LIBRARY_DIR ?? 'library');
@@ -29,9 +36,7 @@ const SRC = path.resolve(ROOT, process.env.READINGS_DIR ?? 'tmp/sessions');
 
 // When the scoring was frozen (git tag reading-freeze). Readings before it are the pilot:
 // re-scoring them with later code may differ, and that is reported, not failed.
-function freezeTime() {
-  try { return Number(execFileSync('git', ['log', '-1', '--format=%ct', 'reading-freeze'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()) * 1000 || null; } catch { return null; }
-}
+const freezeTime = () => freezeAt(ROOT);
 
 // Anything that looks like a clock time from 2020 on: epoch seconds, milliseconds or
 // microseconds as a whole number (not the decimals of a small one), or an ISO time of day in
@@ -86,7 +91,7 @@ function exportLibrary() {
     else console.log(`Kept library/${pid}.json, but no reading in ${path.relative(ROOT, SRC)} has that id, so its player cannot take it back from here. Run with --prune to remove it.`);
   }
   writeIndex();
-  console.log(`Library: ${added} added, ${removed} taken out, ${listLibrary().length} in all. Commit library/ to publish them.`);
+  console.log(`Library: ${added} added, ${removed} taken out, ${listLibrary().length} in all. npm run publish-library puts them on the page.`);
 }
 
 const listLibrary = () => (fs.existsSync(LIB) ? fs.readdirSync(LIB).filter((f) => /^[0-9a-f]{10}\.json$/.test(f)) : []);
@@ -137,4 +142,51 @@ function check() {
   if (failed) { console.error(`${failed} graded reading(s) re-score to a different card than I said live.`); process.exit(1); }
 }
 
-if (process.argv[2] === 'check') check(); else exportLibrary();
+// ---------- the branch the page is built from ----------
+const git = (args, opts = {}) => execFileSync('git', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+
+// the published library, copied file by file from origin/library (no checkout, so nothing of
+// it is ever staged on main). Returns false when nothing is published yet.
+function fetchLibrary({ quiet = false } = {}) {
+  try { git(['fetch', '--depth', '1', 'origin', 'library']); } catch { if (!quiet) console.log('Nothing published yet: no library branch on origin.'); return false; }
+  const files = git(['ls-tree', '-r', '--name-only', 'FETCH_HEAD', '--', 'library'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  fs.rmSync(LIB, { recursive: true, force: true });
+  for (const f of files) {
+    const out = path.resolve(LIB, path.relative('library', f));
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, git(['show', `FETCH_HEAD:${f}`], { maxBuffer: 64 * 1024 * 1024 }));
+  }
+  if (!quiet) console.log(`Fetched ${listLibrary().length} published readings into ${path.relative(ROOT, LIB) || '.'}.`);
+  return true;
+}
+
+// one commit holding library/ and nothing else, with no parent, forced onto the branch
+function publishLibrary() {
+  if (path.relative(ROOT, LIB) !== 'library') throw new Error('Publish only from the project\'s own library/ folder.');
+  const index = path.join(ROOT, 'tmp', 'library-index');
+  fs.mkdirSync(path.dirname(index), { recursive: true });
+  fs.rmSync(index, { force: true });
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  if (fs.existsSync(LIB)) git(['add', '--force', '--', 'library'], { env });
+  const tree = git(['write-tree'], { env, encoding: 'utf8' }).trim();
+  const n = listLibrary().length;
+  const commit = git(['commit-tree', tree, '-m', `Library: ${n} shared reading${n === 1 ? '' : 's'}`], { env, encoding: 'utf8' }).trim();
+  fs.rmSync(index, { force: true });
+  git(['push', '--force', 'origin', `${commit}:refs/heads/library`], { stdio: 'inherit' });
+  console.log(`Published ${n} readings as branch library (${commit.slice(0, 7)}), replacing the last one.`);
+  try {
+    execFileSync('gh', ['workflow', 'run', 'pages.yml', '--ref', 'main'], { cwd: ROOT, stdio: 'inherit' });
+    console.log('Started the page rebuild: https://jonathansolvesproblems.github.io/wristless/ updates in about a minute.');
+  } catch { console.log('Could not start the page rebuild with gh. Run the "Library page" workflow on GitHub by hand.'); }
+}
+
+const cmd = process.argv[2];
+const ownFolder = !process.env.LIBRARY_DIR;
+if (cmd === 'fetch') fetchLibrary();
+else if (cmd === 'publish') publishLibrary();
+else if (cmd === 'check') { if (ownFolder && !fs.existsSync(LIB)) fetchLibrary(); check(); }
+else {
+  // start from what is published, so an entry made on another laptop is never dropped unseen
+  if (ownFolder && !fs.existsSync(LIB)) fetchLibrary({ quiet: true });
+  exportLibrary();
+}

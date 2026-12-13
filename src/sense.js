@@ -95,7 +95,7 @@ export function flatten(m) {
   const meas = (ch, arr, withConf) => {
     for (const s of arr ?? []) {
       const t = tsMs(s.timestamp);
-      if (t == null || s.value == null) continue;
+      if (t == null || !Number.isFinite(s.value)) continue; // null or NaN: a hole, not a zero
       const o = { ch, t, v: round(s.value, 5), stable: !!s.stable };
       if (withConf) o.conf = round(s.confidence ?? 0, 1);
       out.push(o);
@@ -187,8 +187,15 @@ export function startSensing({ apiKey, cameraId, metrics = READING_METRICS, onSa
     if (f) onFrame(f);
   });
   const fpsTimer = setInterval(() => { onFps?.(frames); frames = 0; }, 1000);
-  sdk.useCamera(cameraId ? CameraSelection.byId(cameraId) : CameraSelection.default, { width: 1280, height: 720 });
-  sdk.start();
+  try {
+    sdk.useCamera(cameraId ? CameraSelection.byId(cameraId) : CameraSelection.default, { width: 1280, height: 720 });
+    sdk.start();
+  } catch (e) {
+    // the camera did not open: leave nothing running behind, so the next try starts clean
+    clearInterval(fpsTimer);
+    Promise.resolve().then(() => sdk.destroy()).catch(() => {});
+    throw e;
+  }
   let stopped = false;
   return {
     preview(on) { previewOn = !!on; },

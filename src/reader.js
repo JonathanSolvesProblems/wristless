@@ -30,7 +30,8 @@ export function featureRows({ samples, presentations }) {
     .map((p) => {
       const f = presentationFeatures(by, p.shownAt, ctx);
       // the live reader saw the pulse waveform or chest trace drop during this card's window
-      if (p.interrupted) { f.valid = false; f.why = [...f.why, 'signal lost']; }
+      // or no page put it on screen (closed, refreshed, in the background)
+      if (p.interrupted) { f.valid = false; f.why = [...f.why, p.unseen ? 'not on screen' : 'signal lost']; }
       return { i: p.i, series: p.series, card: p.card, shownAt: p.shownAt, retry: !!p.retry, ...f };
     });
   return { rows, ctx, by };

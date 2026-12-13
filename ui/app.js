@@ -484,7 +484,7 @@ function armSheet(canvas = $('sheet'), state = sheetState) {
   sheetSeen = new IntersectionObserver((es) => {
     if (!es.some((e) => e.isIntersecting)) return;
     sheetSeen.disconnect(); sheetSeen = null; paintSheet({ animate: true, canvas, state });
-  }, { threshold: 0.4 });
+  }, { threshold: 0.25 }); // on a phone the sheet is wider than the screen, so less of it shows at once
   sheetSeen.observe(canvas);
 }
 
@@ -501,7 +501,7 @@ function showShare(state) {
   $('share-name-row').classList.toggle('hidden', shared || !readingPlayer);
   $('share-name-label').textContent = `Put my first name, ${readingPlayer}, on it`;
   $('share-done').classList.toggle('hidden', !shared);
-  $('share-said').textContent = shared ? 'Added. It goes up the next time the library is built. Changed your mind before then?' : '';
+  $('share-said').textContent = shared ? 'Added. It goes up the next time the library is published, and comes down the next time after you take it back. Changed your mind?' : '';
 }
 async function setShared(share) {
   try {
@@ -511,6 +511,43 @@ async function setShared(share) {
   } catch (e) { $('share-said').textContent = e.message; $('share-done').classList.remove('hidden'); }
 }
 
+// ---------- erasing ----------
+// The player can erase their reading from this laptop: signals, sheet, name and any film of
+// it. One line stays, the card I named and the card they wrote, so a miss still counts.
+let stoppedId = null;
+function showErase(state, kept) {
+  $('erase').classList.toggle('hidden', state !== 'offer');
+  $('erase-confirm').classList.toggle('hidden', state !== 'ask');
+  $('erase-done').classList.toggle('hidden', state !== 'done');
+  if (state === 'ask') {
+    $('erase-ask').textContent = $('truth-ask').classList.contains('hidden')
+      ? 'Erase your signals, your sheet and your name from this laptop? I keep one line: the card I named and the card you wrote, so my misses still count.'
+      : 'Erase your signals, your sheet and your name from this laptop? I keep one line: the card I named.';
+    $('erase-no').focus({ preventScroll: true });
+  }
+  if (state === 'done') {
+    const g = kept?.guess ? byId(kept.guess) : null, t = kept?.truth ? byId(kept.truth) : null;
+    $('erase-done').textContent = `Erased. All I kept is one line: ${g ? `I named the ${g.name}` : 'I named no card'}${t ? `, and you wrote the ${t.name}` : ''}.`;
+  }
+}
+async function eraseThis() {
+  try {
+    const kept = await post('/api/erase', { id: readingId });
+    for (const el of [document.querySelector('#answer .evidence'), $('moment-fig'), document.querySelector('#answer .how'), $('share'), $('truth-ask')]) el.classList.add('hidden');
+    $('tell').textContent = '';
+    showErase('done', kept);
+    $('again').focus({ preventScroll: true });
+  } catch (e) { $('erase-done').textContent = e.message; $('erase-done').classList.remove('hidden'); }
+}
+async function eraseStopped() {
+  try {
+    await post('/api/erase', { id: stoppedId });
+    stoppedId = null;
+    $('erase-stopped').classList.add('hidden');
+    $('intro-msg').textContent = 'Erased. Nothing from that reading is left on this laptop but the time it started.';
+  } catch (e) { $('intro-msg').textContent = e.message; }
+}
+
 // ---------- the reveal ----------
 function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, visitor }) {
   readingId = id;
@@ -518,6 +555,9 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   readingPlayer = (player ?? (LIBRARY ? '' : $('player').value) ?? '').trim();
   $('share-name').checked = false;
   showShare(truth && !LIBRARY ? (shared ? 'shared' : 'ask') : 'off');
+  showErase('offer');
+  $('moment-fig').classList.remove('hidden');
+  document.querySelector('#answer .how').classList.remove('hidden');
   sheetState = sheet?.passes?.length ? { sheet, guess, truth: truth ?? null } : null;
   const c = guess ? byId(guess) : null;
   $('answer-lead').textContent = LIBRARY ? 'I named the' : 'Your card is the';
@@ -631,9 +671,32 @@ function drawFrame(canvas, ev) {
   ctx.restore();
 }
 
-function setProgress(of, done) {
+let passOf = [], cueTimer = 0;
+function setProgress(of, done, series = passOf) {
   total = of;
-  $('progress').replaceChildren(...Array.from({ length: of }, (_, k) => { const s = document.createElement('span'); if (k < done) s.className = 'done'; return s; }));
+  passOf = series;
+  $('progress').replaceChildren(...Array.from({ length: of }, (_, k) => {
+    const s = document.createElement('span');
+    if (k < done) s.classList.add('done');
+    if (k > 0 && series[k] !== series[k - 1]) s.classList.add('pass-start');
+    return s;
+  }));
+}
+// the hold names what it lost, so the player knows what to fix
+const LOST = {
+  page: 'The page was closed, so I held the cards.',
+  face: 'I lost sight of your face for a moment.',
+  heart: 'I lost your heartbeat for a moment.',
+  breath: 'I lost your breathing for a moment.',
+  both: 'I lost your heartbeat and your breathing for a moment.',
+};
+// the two rates the SDK gives while I learn your normal, said plainly, never judged
+function showRates(ev) {
+  const pulse = ev.pulse && ev.pulse.conf >= 50 ? Math.round(ev.pulse.v) : null;
+  const breath = ev.breath && ev.breath.conf >= 50 ? Math.round(ev.breath.v) : null;
+  const parts = [pulse && `Your heart: ${pulse} beats a minute.`, breath && `Your breathing: ${breath} breaths a minute.`].filter(Boolean);
+  const text = parts.join(' ');
+  if ($('rates').textContent !== text) $('rates').textContent = text;
 }
 // what I can read so far, said in one line, rewritten only when it changes
 const pens = { face: false, heart: false, breath: false, skin: false };
@@ -652,23 +715,26 @@ function onEvent(ev) {
   switch (ev.type) {
     case 'settle': show('settle'); for (const k of Object.keys(pens)) pens[k] = false; pen('face', false); break;
     case 'frame': drawFrame($('reading').classList.contains('active') ? $('hold-preview') : $('preview'), ev); break;
-    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('still').style.visibility = 'hidden'; $('hold-hint').textContent = ev.hint || ''; if (!$('reading').classList.contains('active')) show('reading'); break;
+    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('still').style.visibility = 'hidden'; $('hold-what').textContent = LOST[ev.lost] ?? LOST.heart; $('hold-hint').textContent = ev.lost === 'page' ? '' : ev.hint || ''; if (!$('reading').classList.contains('active')) show('reading'); break;
     case 'resume': $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = ''; break;
-    case 'progress': setProgress(ev.of, $('progress').querySelectorAll('.done').length); break;
+    case 'progress': setProgress(ev.of, $('progress').querySelectorAll('.done').length, ev.series); break;
     case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); pen('face', ev.code === 0); break;
     case 'live':
       pens.heart = (ev.ap?.length ?? 0) > 10;
       pens.breath = (ev.chest?.length ?? 0) > 10;
       pen('skin', !!ev.eda);
+      showRates(ev);
       drum.push(ev);
       break;
     case 'reading':
-      setProgress(ev.of, 0);
+      setProgress(ev.of, ev.done ?? 0, ev.series);
       $('slot').replaceChildren();
       $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = '';
       show('reading');
       break;
     case 'card': {
+      // a page that joined late (refreshed, a new tab) goes to the cards first
+      if (!$('reading').classList.contains('active')) { $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = ''; show('reading'); }
       // no transition: the card appears at once, the same way every time (law 2)
       $('slot').replaceChildren(cardEl(byId(ev.card), 'big'));
       if (ev.of && ev.of !== total) setProgress(ev.of, ev.i);
@@ -676,13 +742,21 @@ function onEvent(ev) {
       // report when the card actually reached the screen (two frames after insertion), on the
       // wall clock the server also reads: the page's own performance clock drifts from it after
       // the laptop sleeps
-      requestAnimationFrame(() => requestAnimationFrame(() => post('/api/shown', { i: ev.i, t: Date.now() }).catch(() => {})));
+      // a tab in the background never says so: I show that card again later
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (document.visibilityState === 'visible') post('/api/shown', { i: ev.i, t: Date.now() }).catch(() => {}); }));
       break;
     }
     case 'blank': $('slot').replaceChildren(); break;
+    case 'cue': { // the SDK saw the player talking: that card will not count, so say so, briefly
+      const still = $('still');
+      still.textContent = 'Quiet now. I can see you talking.';
+      clearTimeout(cueTimer);
+      cueTimer = setTimeout(() => { still.textContent = 'Give nothing away. Stay still.'; }, 3500);
+      break;
+    }
     case 'answer': renderAnswer({ ...ev, truth: null }); break;
-    case 'aborted': $('intro-msg').textContent = `Stopped: ${ev.reason}`; $('start').disabled = false; show('intro'); break;
-    case 'sdkError': $('hint').textContent = `The camera reader stopped (error ${ev.code}): ${ev.message}`; break;
+    case 'aborted': $('intro-msg').textContent = `Stopped: ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); show('intro'); break;
+    case 'sdkError': $('hint').textContent = $('hold-hint').textContent = `The camera reader stopped (error ${ev.code}): ${ev.message}`; break;
     default: break;
   }
 }
@@ -844,9 +918,14 @@ async function init() {
   document.querySelectorAll('[data-stop]').forEach((b) => { b.onclick = () => post('/api/abort').catch(() => {}); });
   $('share-yes').onclick = () => setShared(true);
   $('share-undo').onclick = () => setShared(false);
-  $('again').onclick = () => { $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
+  $('erase').onclick = () => showErase('ask');
+  $('erase-no').onclick = () => { showErase('offer'); $('erase').focus({ preventScroll: true }); };
+  $('erase-yes').onclick = eraseThis;
+  $('erase-stopped').onclick = eraseStopped;
+  $('again').onclick = () => { stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
   // a saved reading, replayed: /?reading=<id>
-  const rid = new URLSearchParams(location.search).get('reading');
+  // or the last reveal whose card was never told, if this page was refreshed or reopened
+  const rid = new URLSearchParams(location.search).get('reading') ?? config.pending;
   if (rid) {
     try {
       const r = await (await fetch(`/api/readings/${encodeURIComponent(rid)}`)).json();

@@ -30,7 +30,7 @@ const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStar
 function request(method, p, body) {
   return new Promise((res, rej) => {
     const data = body ? JSON.stringify(body) : null;
-    const req = http.request(base + p, { method, headers: data ? { 'Content-Type': 'application/json' } : {} }, (r) => {
+    const req = http.request(base + p, { method, headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {} }, (r) => {
       let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => { try { res({ status: r.statusCode, body: JSON.parse(d) }); } catch (e) { rej(e); } });
     });
     req.on('error', rej);
@@ -39,6 +39,7 @@ function request(method, p, body) {
   });
 }
 
+fs.rmSync(path.join(ROOT, DIR), { recursive: true, force: true }); // one reading per run, so the summary holds only it
 const server = spawn(process.execPath, ['server.js'], {
   cwd: ROOT,
   env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
@@ -133,14 +134,35 @@ try {
   check('a rehearsal cannot go into the public library', share.status === 400, share.body.error);
 
   // re-score: the real summary must ignore it, the simulated one must count it
-  const real = execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e-real'], { cwd: ROOT, encoding: 'utf8' });
-  check('a real summary ignores simulated readings', /^0 readings/.test(real), real.split('\n')[0]);
+  execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e-real'], { cwd: ROOT, encoding: 'utf8' });
+  const realSum = JSON.parse(fs.readFileSync(path.join(ROOT, 'results', 'sim-e2e-real.json'), 'utf8'));
+  check('a real summary ignores simulated readings', realSum.graded.readings + realSum.pilot.readings === 0);
   fs.rmSync(path.join(ROOT, 'results', 'sim-e2e-real.json'), { force: true });
   const sim = execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e', '--simulated'], { cwd: ROOT, encoding: 'utf8' });
   const summary = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e.json'), 'utf8'));
-  const row = summary.rows.find((r) => r.id === id);
-  check('re-scoring gives the same answer as the live one', row && row.guess === row.savedGuess, row && `live ${row.savedGuess}, re-scored ${row.guess}, truth ${row.truth}`);
+  const row = summary.rows[0];
+  check('re-scoring gives the same answer as the live one', summary.rows.length === 1 && row.rescored?.sameAsLive, row && `live ${row.live}, re-scored ${row.rescored?.guess}, truth ${row.truth}`);
   console.log(sim.trim());
+
+  // only this laptop's own page may call the server
+  const raw = (headers) => new Promise((res) => {
+    const req = http.request(`${base}/api/start`, { method: 'POST', headers }, (r) => { r.resume(); res(r.statusCode); });
+    req.on('error', () => res(0)); req.end('{}');
+  });
+  const plain = await raw({ 'Content-Type': 'text/plain' });
+  const foreign = await raw({ 'Content-Type': 'application/json', Origin: 'http://example.com' });
+  check('a request from another site cannot start the camera', plain === 403 && foreign === 403, `text/plain ${plain}, other origin ${foreign}`);
+
+  // the player erases the reading: one line stays, and the miss or hit still counts
+  const erase = await request('POST', '/api/erase', { id });
+  const tomb = JSON.parse(fs.readFileSync(file, 'utf8'));
+  check('erasing leaves only the answer and the card', erase.status === 200 && tomb.erased && !('samples' in tomb) && !('player' in tomb) && tomb.answer.guess === answer.guess && tomb.truth.card === TRUTH, JSON.stringify(erase.body));
+  const gone = await request('GET', `/api/readings/${encodeURIComponent(id)}`);
+  check('an erased reading cannot be opened again', gone.status === 400 && /erased/.test(gone.body.error), gone.body.error);
+  execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e', '--simulated'], { cwd: ROOT, encoding: 'utf8' });
+  const afterErase = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e.json'), 'utf8'));
+  const t = afterErase.pilot;
+  check('an erased reading still counts, with the answer said live', t.readings === 1 && t.erased === 1 && t.hits === (answer.guess === TRUTH ? 1 : 0));
   console.log(`\nSimulated player wrote ${TRUTH}; Wristless named ${answer.guess} (rank of the true card ${truth.body.rankOfTruth}). The simulation only checks the pipeline; it says nothing about real people.`);
   done(checks.every((c) => c.ok) ? 0 : 1);
 } catch (e) {

@@ -280,6 +280,7 @@ button { font: inherit; cursor: pointer; }
 .glass .stop { padding-top: 2px; }
 .glass-note { margin: 0; color: var(--muted); font-size: var(--step--1); }
 .pens { margin: 0; font-size: var(--step-0); line-height: 1.45; min-height: 2.9em; }
+.rates { margin: 0; font-size: var(--step--1); color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.5em; }
 #hint { font-size: var(--step--1); }
 /* an oval mount with a doubled line, as the cards' maker framed a portrait */
 .oval {
@@ -307,6 +308,7 @@ button { font: inherit; cursor: pointer; }
 .chrono span::before { content: ''; width: 1px; height: 100%; background: var(--muted); }
 .chrono span.done { height: 13px; }
 .chrono span.done::before { width: 2px; background: var(--text); }
+.chrono span.pass-start { margin-left: 10px; } /* a gap where each pass begins */
 #hold { display: grid; justify-items: center; gap: 20px; text-align: center; max-width: 40ch; padding: 12px 0; }
 #hold .oval { width: 220px; }
 .hold-line { margin: 0; font-size: var(--step-1); line-height: 1.35; }
@@ -335,6 +337,8 @@ button { font: inherit; cursor: pointer; }
   .evidence { padding: 14px 0 12px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
 }
 #sheet, #guess-sheet { width: 100%; display: block; }
+.sheet-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.swipe { display: none; }
 .sheet-key { display: flex; flex-wrap: wrap; gap: 4px 22px; padding-top: 8px; border-top: 1px solid var(--rec-faint); color: var(--rec-soft); }
 .sheet-key b { color: var(--rec-ink); }
 .sheet-key span { white-space: nowrap; }
@@ -362,6 +366,11 @@ button { font: inherit; cursor: pointer; }
 .share { margin-top: 28px; display: grid; gap: 10px; justify-items: start; max-width: 64ch; }
 .share p { margin: 0; }
 #share-done { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+.erase { margin-top: 28px; max-width: 64ch; }
+.erase p { margin: 0 0 10px; }
+#erase-confirm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+#erase-confirm p { flex-basis: 100%; }
+#erase-confirm.hidden, #erase-stopped.hidden { display: none; }
 
 /* ---------- the library: the same page, read by someone at home ---------- */
 html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-only { display: none !important; }
@@ -455,6 +464,9 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
   .tell { font-size: var(--step-0); }
   #verdict { font-size: var(--step-2); margin: 0; }
   .evidence { margin: 32px -18px 0; padding: 12px 10px 10px; }
+  /* a phone reads the sheet at a width where the card marks and traces stay legible, and slides it */
+  #sheet, #guess-sheet { width: 760px; max-width: none; }
+  .swipe { display: inline; }
   .sheet-key { gap: 2px 14px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "print" "order" "notes"; gap: 22px; }
 }
