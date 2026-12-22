@@ -1,14 +1,14 @@
 // The watchers' chart (/watch): the polygraph examiner's view, for the people at the table.
 // It draws the player's breathing, pulse waveform and skin response as one record turning at a
 // constant speed, with every card marked where it came up. The player's own screen never shows
-// it (charter law 1): this page belongs on a second screen behind the laptop.
+// it: this page belongs on a second screen behind the laptop.
 import { PIPS, isRed, cardEl } from './cards.js';
 
 const $ = (id) => document.getElementById(id);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-// the drum's one speed, on every screen size (law 3): slow enough that a 1280 screen shows a
+// the drum's one speed, on every screen size: slow enough that a 1280 screen shows a
 // whole pass of the six cards (84 s), since the table is asked to compare them
 const PX_PER_S = 13;
 const LAG_MS = 1500;      // the right edge trails the clock, so the newest samples have arrived

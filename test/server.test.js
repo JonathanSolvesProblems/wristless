@@ -76,6 +76,17 @@ test('the rehearsal runs where the SDK cannot load, and no address can stop it',
   assert.equal((await ask(4791, '/')).status, 200, s.out());
 });
 
+test('no reading starts without the ticked box, whoever asks', async () => {
+  serve(4788);
+  await up(4788);
+  for (const b of [{}, { consent: false }, { consent: 'yes' }]) {
+    const r = await ask(4788, '/api/start', b);
+    assert.equal(r.status, 400);
+    assert.match(r.body, /Tick the box first/);
+  }
+  assert.equal((await json(4788, '/api/config')).busy, false);
+});
+
 test('without the SDK a real start says what is wrong and names the rehearsal', async () => {
   const { code, out } = await serve(4793, { args: [] }).ended;
   assert.equal(code, 1);
@@ -87,7 +98,7 @@ test('an SDK error that ends the session stops the reading and says why', async 
   serve(4792, { env: { SIM_FAIL: '4@1' } });
   await up(4792);
   const p = page(4792);
-  assert.equal((await ask(4792, '/api/start', {})).status, 200);
+  assert.equal((await ask(4792, '/api/start', { consent: true })).status, 200);
   assert.match((await p.next((e) => e.type === 'aborted')).reason, /no credits left/);
   assert.equal((await json(4792, '/api/config')).busy, false, 'free for the next reading');
 });
@@ -98,7 +109,7 @@ test('an SDK that dies without a code I know still ends the reading, not three m
   await Promise.all([4794, 4795].map(async (port) => {
     await up(port);
     const p = page(port);
-    await ask(port, '/api/start', {});
+    await ask(port, '/api/start', { consent: true });
     assert.match((await p.next((e) => e.type === 'aborted')).reason, port === 4794 ? /pipeline failed/ : /model did not load/);
   }));
 });
@@ -107,12 +118,12 @@ test('an error that arrives while a reading is being stopped changes nothing', a
   const s = live(4796, { stopMs: 1500, whileStopping: [['error', 7, 'camera gone', false], ['processingStatus', 5]] });
   await up(4796);
   const p = page(4796);
-  const first = await json(4796, '/api/start', {});
+  const first = await json(4796, '/api/start', { consent: true });
   await wait(200);
   await ask(4796, '/api/abort', {});
   assert.equal((await p.next((e) => e.type === 'aborted')).reason, 'stopped by player');
   assert.equal((await ask(4796, '/api/erase', { id: first.id })).status, 200);
-  const second = await json(4796, '/api/start', {});
+  const second = await json(4796, '/api/start', { consent: true });
   await wait(1800); // long enough for a late second stop to have done its harm
   assert.equal(p.events.filter((e) => e.type === 'aborted').length, 1, 'said once');
   assert.equal((await json(4796, '/api/config')).busy, true, 'the new reading is still the one running');
@@ -127,7 +138,7 @@ test('silence from the SDK is not "I can see you"', async () => {
   live(4797, { script: [[200, 'validationStatus', 1, null, 'No face found.']] });
   await up(4797);
   const p = page(4797);
-  await ask(4797, '/api/start', {});
+  await ask(4797, '/api/start', { consent: true });
   assert.equal((await p.next((e) => e.type === 'validation')).code, 1);
   await wait(2500);
   assert.deepEqual(p.events.filter((e) => e.type === 'validation').map((e) => e.code), [1], 'the last thing it said still stands');
@@ -137,7 +148,7 @@ test('a camera that never opened is not called one that stopped', async () => {
   live(4789, { fails: { code: 7, message: 'device is busy', retryable: true } });
   live(4790, { fails: { code: 5, message: 'timeout', retryable: true } });
   await Promise.all([up(4789), up(4790)]);
-  assert.match((await ask(4789, '/api/start', {})).body, /couldn't open the camera: device is busy/);
-  assert.match((await ask(4790, '/api/start', {})).body, /couldn't reach Presage/);
+  assert.match((await ask(4789, '/api/start', { consent: true })).body, /couldn't open the camera: device is busy/);
+  assert.match((await ask(4790, '/api/start', { consent: true })).body, /couldn't reach Presage/);
   assert.equal((await json(4789, '/api/config')).busy, false);
 });

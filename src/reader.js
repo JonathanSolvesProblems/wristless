@@ -8,7 +8,9 @@
 // second) are computed alongside as a check.
 import { channels, readingContext, presentationFeatures, FEATURE_KEYS } from './features.js';
 
-// Provisional until the pilot; frozen at tag reading-freeze before the graded readings.
+// The signals come from the published studies (post/sources.md). The weights are my own plain choice,
+// not fitted to anyone: 1 each, half for blinks and the face. Frozen at tag reading-freeze before any
+// live reading; a change after that moves the tag, and every reading before it becomes pilot.
 export const WEIGHTS = {
   chestSuppression: 1,
   bellySuppression: 1,

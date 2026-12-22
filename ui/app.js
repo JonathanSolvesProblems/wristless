@@ -38,8 +38,8 @@ function pathNib(ctx, x, yTip, h, color) {
 // ---------- the drum, engraved ----------
 // A vertical-axis drum seen from the front: each screen column shows the paper at the angle
 // whose sine is its offset from the axis. Shading is engraver's hatching, vertical lines that
-// thicken toward the flanks, in the hand of the 1878 plates (law 16). The drum turns at one
-// constant speed (law 3).
+// thicken toward the flanks, in the hand of the 1878 plates. The drum turns at one
+// constant speed.
 function drawDrum(ctx, tex, { cx, R, top, bot, uPen, shade = 1, rims = 1, dpr = 1 }) {
   const texW = tex.width, texH = tex.height;
   const x0 = Math.max(0, Math.floor(cx - R)), x1 = Math.min(ctx.canvas.width, Math.ceil(cx + R));
@@ -420,7 +420,7 @@ function drawMoment(cssW, dpr, { sheet, guess }) {
   return { base, ink: inkC, note: noteC, cssH: H, from: xOf(Math.max(t0, 0)), to: xOf(t1) };
 }
 
-// The pen writes the moment again, left to right at one speed (law 3), then the note lands.
+// The pen writes the moment again, left to right at one speed, then the note lands.
 function paintMoment({ animate }) {
   const canvas = $('moment'), fig = $('moment-fig');
   const ok = !!(sheetState?.sheet.tell && sheetState.guess && sheetState.sheet.passes.some((p) => p.series === sheetState.sheet.tell.series));
@@ -463,7 +463,7 @@ function armSheet(canvas = $('sheet'), state = sheetState) {
 
 // ---------- the library question ----------
 // Asked only once the card is told, never ticked for the player, never asked of a rehearsal.
-let readingSim = false, readingPlayer = '';
+let readingSim = false, readingPlayer = '', readingShared = false;
 function showShare(state) {
   const box = $('share');
   // only the laptop that publishes the library asks: on anyone else's, the reading has nowhere to go
@@ -471,6 +471,7 @@ function showShare(state) {
   box.classList.toggle('hidden', off);
   if (off) return;
   const shared = state === 'shared';
+  readingShared = shared;
   $('share-ask').classList.toggle('hidden', shared);
   $('share-yes').classList.toggle('hidden', shared);
   $('share-name-row').classList.toggle('hidden', shared || !readingPlayer);
@@ -498,11 +499,12 @@ function showErase(state, kept) {
     $('erase-ask').textContent = $('truth-ask').classList.contains('hidden')
       ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote. The results I publish are totals only, never your reading by itself.'
       : 'Erase your signals, your sheet and your name from this laptop? I keep a short record: when you sat, and my order of the six cards.';
+    if (readingShared) $('erase-ask').textContent += ' The copy in the library comes down the next time the library is published.';
     $('erase-no').focus({ preventScroll: true });
   }
   if (state === 'done') {
     const g = kept?.guess ? byId(kept.guess) : null, t = kept?.truth ? byId(kept.truth) : null;
-    $('erase-done').textContent = `Erased. I kept a short record: when you sat, ${g ? `that I named the ${g.name}` : 'that I named no card'}${t ? `, and that you wrote the ${t.name}` : ''}. Nothing about your body.`;
+    $('erase-done').textContent = `Erased. I kept a short record: when you sat, ${g ? `that I named the ${g.name}` : 'that I named no card'}${t ? `, and that you wrote the ${t.name}` : ''}. Nothing about your body.${kept?.shared ? ' The copy in the library comes down the next time the library is published.' : ''}`;
   }
 }
 async function eraseThis() {
@@ -690,9 +692,12 @@ function drawFrame(canvas, ev) {
   ctx.save(); ctx.translate(canvas.width, 0); ctx.scale(-1, 1);
   ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
   ctx.restore();
-  // where the head and shoulders go: the SDK needs the face and the top of the chest
-  // a ruled guide in ink on a paper bed, so it reads over light and dark parts of the print
-  const W = canvas.width, H = canvas.height;
+  drawGuide(ctx, canvas.width, canvas.height);
+}
+
+// where the head and shoulders go: the SDK needs the face and the top of the chest
+// a ruled guide in ink on a paper bed, so it reads over light and dark parts of the print
+function drawGuide(ctx, W, H) {
   const guide = () => {
     ctx.beginPath(); ctx.ellipse(W / 2, H * 0.36, W * 0.11, H * 0.24, 0, 0, Math.PI * 2);
     ctx.moveTo(W * 0.22, H); ctx.quadraticCurveTo(W * 0.27, H * 0.66, W * 0.42, H * 0.64); ctx.lineTo(W * 0.58, H * 0.64); ctx.quadraticCurveTo(W * 0.73, H * 0.66, W * 0.78, H);
@@ -788,7 +793,7 @@ function onEvent(ev) {
     case 'card': {
       // a page that joined late (refreshed, a new tab) goes to the cards first
       if (!$('reading').classList.contains('active')) { $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = ''; show('reading'); }
-      // no transition: the card appears at once, the same way every time (law 2)
+      // no transition: the card appears at once, the same way every time
       $('slot').replaceChildren(cardEl(byId(ev.card), 'big'));
       if (ev.of && ev.of !== total) setProgress(ev.of, ev.i);
       $('progress').children[ev.i]?.classList.add('done');
@@ -825,7 +830,7 @@ function fan() {
 }
 
 // A rehearsal on the simulated sensor (SIMULATE=1), or a saved one replayed, says so on
-// every screen. It is set once and never changes during a pass (law 2).
+// every screen. It is set once and never changes during a pass.
 function rehearsal() {
   if (document.querySelector('.rehearsal')) return;
   const el = document.createElement('p');
@@ -833,6 +838,13 @@ function rehearsal() {
   el.setAttribute('role', 'note');
   el.textContent = 'This is a rehearsal: no camera is on, and the pulse and breath are made up.';
   document.body.prepend(el);
+  // no camera, so no picture: the guide alone, and a line that says what belongs there
+  for (const id of ['preview', 'hold-preview']) {
+    const c = $(id), note = document.createElement('p');
+    drawGuide(c.getContext('2d'), c.width, c.height);
+    note.className = 'oval-note'; note.textContent = 'No picture in a rehearsal.';
+    c.after(note);
+  }
 }
 
 // ---------- the library: other people's readings, for someone at home to read ----------
@@ -953,7 +965,7 @@ function mindLine(went) {
 
 // ---------- the race ----------
 // Their sheet writes itself again, eight times faster than they sat, one strip after another
-// at one speed (law 3). A visitor calls the card whenever they dare. Between passes I say
+// at one speed. A visitor calls the card whenever they dare. Between passes I say
 // whether I'd have had mine by then, never which card and never at the moment itself: that
 // would give it away. With reduced motion nothing moves; the sheet steps one card at a time.
 const RACE_SPEED = 8;
@@ -1175,7 +1187,7 @@ async function init() {
     $('camera-one').textContent = "I can see one camera, so I'll use it.";
     $('camera-one').classList.remove('hidden');
   }
-  // the one action never looks dead: pressed too early, it says what is missing (law 19)
+  // the one action never looks dead: pressed too early, it says what is missing
   $('consent').onchange = () => { if ($('consent').checked) $('intro-msg').textContent = ''; };
   $('start').onclick = async () => {
     if (!config.hasKey) {
@@ -1193,7 +1205,7 @@ async function init() {
       return;
     }
     $('start').disabled = true;
-    try { await post('/api/start', { cameraIndex: Number($('camera').value), player: $('player').value, ...(config.simAsks ? { simCard: $('sim-card').value } : {}) }); }
+    try { await post('/api/start', { consent: $('consent').checked, cameraIndex: Number($('camera').value), player: $('player').value, ...(config.simAsks ? { simCard: $('sim-card').value } : {}) }); }
     catch (e) { $('intro-msg').textContent = e.message; $('start').disabled = false; }
   };
   document.querySelectorAll('[data-stop]').forEach((b) => { b.onclick = () => post('/api/abort').catch(() => {}); });

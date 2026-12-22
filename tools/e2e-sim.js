@@ -119,10 +119,10 @@ try {
     }).on('error', reject);
   });
 
-  const start = await request('POST', '/api/start', { player: 'simulated' });
+  const start = await request('POST', '/api/start', { consent: true, player: 'simulated' });
   check('reading starts', start.status === 200 && start.body.id?.startsWith('sim-'), start.body.id ?? start.body.error);
   const id = start.body.id;
-  const busy = await request('POST', '/api/start', {});
+  const busy = await request('POST', '/api/start', { consent: true });
   check('a second reading is refused while one runs', busy.status === 400, busy.body.error);
 
   await Promise.race([gotAnswer, new Promise((_, rej) => setTimeout(() => rej(new Error('no answer within 12 minutes')), 12 * 60000))]);
@@ -210,7 +210,7 @@ try {
   await new Promise((r) => setTimeout(r, 300));
   const shownBefore = watched.cards;
   watched.holds = [];
-  const second = await request('POST', '/api/start', { player: 'simulated' });
+  const second = await request('POST', '/api/start', { consent: true, player: 'simulated' });
   const from = Date.now(), running = async () => (await request('GET', '/api/config')).body.busy;
   while (await running() && Date.now() - from < 60000) await new Promise((r) => setTimeout(r, 500));
   const off = (Date.now() - from) / 1000;

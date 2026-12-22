@@ -154,8 +154,10 @@ function sensorLost(s, why) {
   finish(s);
 }
 
-function startReading({ cameraIndex = 0, player = '', simCard = null }) {
+function startReading({ consent = false, cameraIndex = 0, player = '', simCard = null }) {
   if (session) throw new Error('A reading is already running.');
+  // the page won't ask without the ticked box, and neither will I turn a camera on without it
+  if (consent !== true) throw new Error('Tick the box first, so I know you agree to be read.');
   if (!KEY && !SIMULATE) throw new Error('No PRESAGE_API_KEY in .env');
   const cams = cameras();
   const cam = cams[cameraIndex] ?? cams[0];
@@ -479,7 +481,7 @@ function eraseSaved(id) {
   eraseBroll(id);
   send({ type: 'erased', id }); // the table's chart wipes the traces it still shows
   const kept = s.erased ? s : eraseReading(s);
-  return { erased: true, guess: kept.answer?.guess ?? null, truth: kept.truth?.card ?? null };
+  return { erased: true, shared: !!s.share, guess: kept.answer?.guess ?? null, truth: kept.truth?.card ?? null };
 }
 
 function body(req) {
@@ -567,6 +569,9 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(SIMULATE
     ? `Wristless is running at ${url} on a SIMULATED sensor (no camera, no key). Readings go to ${path.relative(ROOT, READINGS)}.`
     : `Wristless is running at ${url} (SmartSpectra SDK ${sdkVersion()}${KEY ? '' : ', no API key: add PRESAGE_API_KEY to .env'})${BROLL ? '. Filming the screen into broll/ during each reading.' : ''}`);
+  // "saved on this laptop" stops being true in a folder that is copied to a cloud drive
+  const cloud = /[\\/](OneDrive|Dropbox|Google Drive|My Drive|iCloudDrive|Mobile Documents)([ \\/-]|$)/i.exec(READINGS)?.[1];
+  if (cloud && !SIMULATE) console.log(`These readings are saved in a folder that ${cloud} may copy to the cloud: ${READINGS}. To keep them on this laptop, move the project out of it or pause its syncing.`);
   if (!process.env.NO_OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
     exec(cmd);

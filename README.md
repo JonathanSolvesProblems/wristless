@@ -79,7 +79,7 @@ A library entry whose reading is no longer in `tmp/sessions` is kept, with a war
 
 On the page, a sheet writes itself again one pass after another, and a visitor can call the card at any moment. Wristless answers once, after the last pass, so its side of the race is worked out afterwards: the same scoring runs again after every card, using only what had been recorded by then ([`src/running.js`](src/running.js)). "I'd have had it after 7" means that from the seventh card on, the name it would have given never changed.
 
-Each reading in the library carries its samples, packed, with times counted from the start of the reading. Anyone can score every one of them again with the same code and compare with what Wristless said live, before it knew the card (it fetches the `library` branch first):
+Each reading in the library carries its samples, packed, with times counted from the start of the reading. Anyone can score every one of them again with the same code and compare with what Wristless said live, before it knew the card (it fetches the `library` branch each time):
 
 ```bash
 npm run check
@@ -103,13 +103,13 @@ npm run e2e
 
 ## Results
 
-`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it (planted controls, below, are totalled apart, by kind), and it says how many more ended with me naming a card and the player never telling theirs. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file is public, so it holds totals only: no line about any one reading. That list is written to `tmp/`, which is not in git.
+`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it (planted controls, below, are totalled apart, by kind), and it says how many more ended with me naming a card and the player never telling theirs. The scoring was frozen before the first live reading, at the git tag `reading-freeze`. Readings taken after the tag was made are graded. If the scoring ever has to change, the tag is made again at that moment and every earlier reading counts as pilot, reported apart. The file is public, so it holds totals only: no line about any one reading. That list is written to `tmp/`, which is not in git.
 
 The planted controls, readings where the player breaks a rule on purpose (talks, looks away, leans out) and Wristless must void those passes, are written down in [`results/controls.md`](results/controls.md), each with the outcome I expect. None has been run on a person yet. The same rules are tested on simulated readings in [`test/reader.test.js`](test/reader.test.js).
 
 ## Privacy
 
-The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers on your laptop until the player erases it: the signal values over time, the cards shown and when, the SDK's status messages and frame rate, what the screen said and when, the camera's name, the first name if one was typed, the answer, and the card the player wrote. The first screen lists every reading still kept there, each with its own erase. If the page is closed during a reading, the camera goes off within half a minute.
+The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers on your laptop until the player erases it: the signal values over time, the cards shown and when, the SDK's status messages and frame rate, what the screen said and when, the camera's name, the first name if one was typed, the answer, and the card the player wrote. The first screen lists every reading still kept there, each with its own erase. If the page is closed during a reading, the camera goes off within half a minute. "On your laptop" holds only if the project folder does: in one that OneDrive, iCloud or Dropbox copies, the readings are copied with it, and Wristless says so in the terminal when it starts.
 
 "Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. A short record stays: when the reading started, Wristless's order of the six cards, the card the player wrote, and when each of those was saved. A planted control ("Results") keeps its label too, so erasing one doesn't turn it into a miss. If the reading was ever shared, the random id it had in the library stays too, so the next publish can take it out. Nothing about the player's body, and an erased miss still counts as a miss in the totals.
 
@@ -123,7 +123,7 @@ The server listens on 127.0.0.1 only and answers only its own page: a request fr
 
 Every quote and number in the app, the post and the video, with where it was read, is in [`post/sources.md`](post/sources.md). The ones the video says out loud:
 
-- J. Randall Brown found hidden objects by muscle reading, first for a saloon audience on 5 August 1873. In one of his trademark acts he took an audience member by the wrist and walked them around the room: [Wikipedia, J. Randall Brown](https://en.wikipedia.org/wiki/J._Randall_Brown), citing Nadis (2005) and Jay (1986).
+- J. Randall Brown found hidden objects by muscle reading, first for a saloon audience on 5 August 1873. In one of his trademark acts he took an audience member by the wrist and walked them around the room: [Wikipedia, J. Randall Brown](https://en.wikipedia.org/wiki/J._Randall_Brown), citing Wiley (2012) for the saloon and Alexander (1909) for the wrist.
 - Carl Ludwig's kymograph, 1847, the first use of a machine that writes its own record in the study of living bodies: Khilnani, Thaddanee & Khilnani, [*Indian Journal of Pharmacology*, 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3847267/); [Wikipedia, Carl Ludwig](https://en.wikipedia.org/wiki/Carl_Ludwig).
 - The Concealed Information Test, 1959: Lykken, *Journal of Applied Psychology*, 43(6), 1959, [doi:10.1037/h0046060](https://doi.org/10.1037/h0046060).
 - It detects recognition, not lies: Meijer et al., "Memory detection with the Concealed Information Test", [*Psychophysiology*, 2014](https://pubmed.ncbi.nlm.nih.gov/24916920/).

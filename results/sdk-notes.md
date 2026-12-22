@@ -23,7 +23,7 @@ What this means for Wristless:
 - Validation code 5 ("too dark") also appeared: lighting matters.
 - The status comes with every frame, about 30 times a second, and near the edge of the picture it flips between "Place more of the chest in view" and "fine" several times in one second: 63 changes in this run. Said on screen as it comes, that flickers. So a complaint stands for 1.5 s after the SDK last made it, then goes (`src/status.js`).
 - The expression model gave my resting face anything from under 10% to 99% "angry" (median 61% over the run, 94% on the first reading). Only changes from the player's own baseline are used.
-- The skin-response proxy moves within about ±0.02 (unitless; the middle 96% of its samples ran from -0.019 to 0.017). Corrected 22 December: this line used to say ±0.01. Whether it carries anything is for the pilot.
+- The skin-response proxy moves within about ±0.02 (unitless; the middle 96% of its samples ran from -0.019 to 0.017). Corrected 22 December: this line used to say ±0.01. Whether it carries anything is for the live readings to say.
 - Cost: about 2 credits.
 
 ## Carried over from round 1 (Unskipped, November 2026)

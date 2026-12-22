@@ -64,7 +64,7 @@
   --rec-soft: #a3937e;
   --rec-faint: rgba(241, 233, 214, 0.16);
   --rec-brass: #d6a65f;
-  --rec-red: #e0694c;      /* suit red, lifted to read on soot (law 9) */
+  --rec-red: #e0694c;      /* suit red, lifted to read on soot */
   --rec-tell: rgba(214, 166, 95, 0.14);
   --rec-shade: #000;
   --trace: #f6efdf;
@@ -114,7 +114,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-/* japanning grain: fine, baked into the ground at about 5% (law 17). Paper has none. */
+/* japanning grain: fine, baked into the ground at about 5%. Paper has none. */
 @media (prefers-color-scheme: dark) {
   body {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.42 0 0 0 0 0.3 0 0 0 0.11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -293,6 +293,8 @@ button { font: inherit; cursor: pointer; }
 }
 /* the frame is wider than the oval: centre it, so the middle of the camera's view shows */
 .oval canvas { position: absolute; top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 16 / 9; transform: translateX(-50%); display: block; }
+
+.oval-note { position: absolute; left: 50%; top: 70%; width: 60%; transform: translateX(-50%); margin: 0; text-align: center; text-wrap: balance; font-size: 0.8125rem; line-height: 1.35; color: var(--ink); }
 
 /* ---------- reading: nothing changes but the card ---------- */
 /* the card alone on the ground, as large as the window allows: nothing else to look at */
@@ -537,7 +539,7 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
 }
 
 /* The rehearsal line: only on the simulated sensor, or a simulated reading replayed.
-   Said in ink at the body weight and ruled off like the register's lines (laws 14 and 19). */
+   Said in ink at the body weight and ruled off like the register's lines. */
 .rehearsal {
   position: sticky;
   top: 0;

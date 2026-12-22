@@ -1,5 +1,5 @@
 // The cards, their four pips and the stylus nib, drawn once and used by the player's page,
-// the sheet and the watchers' chart (charter law 6).
+// the sheet and the watchers' chart.
 const SVGNS = 'http://www.w3.org/2000/svg';
 
 export const PIPS = {
@@ -20,7 +20,7 @@ function svg(viewBox, d, cls) {
 }
 export const svgPip = (suit, cls = 'pip') => svg('0 0 100 100', PIPS[suit], cls);
 
-// Every card carries the same ink: two indices and one central emblem (charter law 5).
+// Every card carries the same ink: two indices and one central emblem.
 export function cardEl(card, cls = '', tag = 'div') {
   const el = document.createElement(tag);
   el.className = `card ${isRed(card) ? 'red' : ''} ${card.suit === 'joker' ? 'joker' : ''} ${cls}`.trim();

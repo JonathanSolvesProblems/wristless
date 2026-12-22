@@ -35,7 +35,7 @@ for name in ('fig109', 'fig114', 'kymograph'):
     Image.fromarray(rgba, 'RGBA').save(f'ui/plates/{name}-dark.webp', quality=90, method=6)
     # The kymograph's paper is speckled by its scan, and on the page it showed as a grey
     # rectangle. Its light plate is printed the same way as the dark one: lamp black lines on
-    # no paper, so the page itself is the paper (law 11).
+    # no paper, so the page itself is the paper.
     if name == 'kymograph':
         ink_rgba = np.dstack([np.broadcast_to(INK_RGB, a.shape), (ink * 255)[..., None]]).round().astype(np.uint8)
         Image.fromarray(ink_rgba, 'RGBA').save('ui/plates/kymograph-ink.webp', quality=90, method=6)

@@ -26,8 +26,8 @@ export const WINDOWS = {
 // Eyes down with the head still (planted control C5): the lids sit below `ratio` of the
 // player's own median eye opening in runs of at least `minRunMs`, adding up to more
 // than `frac` of the time the card is up. Runs that short are blinks and do not count.
-// Provisional: set before any live reading, re-checked on the pilot readings before
-// the reading-freeze tag (results/controls.md).
+// Set, and frozen with the rest of the scoring at tag reading-freeze, before any live reading
+// (results/controls.md).
 export const EYES_DOWN = { ratio: 0.7, minRunMs: 600, frac: 0.4 };
 
 /** Total ms inside runs of samples whose eye opening stays under `bar` for minRunMs or more. */

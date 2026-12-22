@@ -2,7 +2,8 @@
 //
 //   node tools/library.js          copy every shared reading from tmp/sessions into library/
 //   node tools/library.js --prune  the same, and remove library entries with no reading left here
-//   node tools/library.js check    re-score every reading in library/ and compare (npm run check)
+//   node tools/library.js check    fetch the published library, re-score every reading in it and
+//                                  compare (npm run check); --local checks library/ as it is here
 //   node tools/library.js fetch    copy the published library (branch `library`) into library/
 //   node tools/library.js publish  export first, so what was taken back or erased is gone, then
 //                                  push library/ as the branch `library` and rebuild the page
@@ -160,7 +161,12 @@ const git = (args, opts = {}) => execFileSync('git', args, { cwd: ROOT, stdio: [
 // the published library, copied file by file from origin/library (no checkout, so nothing of
 // it is ever staged on main). Returns false when nothing is published yet.
 function fetchLibrary({ quiet = false } = {}) {
-  try { git(['fetch', '--depth', '1', 'origin', 'library']); } catch { if (!quiet) console.log('Nothing published yet: no library branch on origin.'); return false; }
+  try { git(['fetch', '--depth', '1', 'origin', 'library']); }
+  catch (e) {
+    const none = /couldn't find remote ref/i.test(String(e.stderr));
+    if (!quiet) console.log(none ? 'Nothing published yet: no library branch on origin.' : 'I could not reach the published library on GitHub.');
+    return false;
+  }
   const files = git(['ls-tree', '-r', '--name-only', 'FETCH_HEAD', '--', 'library'], { encoding: 'utf8' }).split('\n').filter(Boolean);
   fs.rmSync(LIB, { recursive: true, force: true });
   for (const f of files) {
@@ -196,7 +202,11 @@ const cmd = process.argv[2];
 const ownFolder = !process.env.LIBRARY_DIR;
 if (cmd === 'fetch') fetchLibrary();
 else if (cmd === 'publish') { if (ownFolder && !fs.existsSync(LIB)) fetchLibrary({ quiet: true }); exportLibrary(); publishLibrary(); }
-else if (cmd === 'check') { if (ownFolder && !fs.existsSync(LIB)) fetchLibrary(); check(); }
+else if (cmd === 'check') {
+  // what is published now, not a copy from an earlier check: readings get added and taken back
+  if (ownFolder && !process.argv.includes('--local') && !fetchLibrary() && listLibrary().length) console.log(`Checking the copy already in ${path.relative(ROOT, LIB)}, which may be out of date.`);
+  check();
+}
 else {
   // start from what is published, so an entry made on another laptop is never dropped unseen
   if (ownFolder && !fs.existsSync(LIB)) fetchLibrary({ quiet: true });
