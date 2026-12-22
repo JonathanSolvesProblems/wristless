@@ -183,7 +183,7 @@ function smoke(g, w, h) {
 // ---------- the sheet ----------
 function sheetLayout(cssW) {
   const narrow = cssW < 560;
-  return { narrow, L: narrow ? 18 : 30, R: 6, label: narrow ? 18 : 20, strip: narrow ? 70 : 96, gap: narrow ? 10 : 14, axis: 22, font: narrow ? 11 : 12 };
+  return { narrow, L: narrow ? 18 : 30, R: 6, label: narrow ? 18 : 20, strip: narrow ? 88 : 96, gap: narrow ? 10 : 14, axis: 22, font: narrow ? 11 : 12 };
 }
 
 // blank: the paper with its rules and seconds, before a card comes up or a pen touches it
@@ -448,7 +448,7 @@ function armSheet(canvas = $('sheet'), state = sheetState) {
   sheetSeen = new IntersectionObserver((es) => {
     if (!es.some((e) => e.isIntersecting)) return;
     sheetSeen.disconnect(); sheetSeen = null; paintSheet({ animate: true, canvas, state });
-  }, { threshold: 0.25 }); // on a phone the sheet is wider than the screen, so less of it shows at once
+  }, { threshold: 0.25 });
   sheetSeen.observe(canvas);
 }
 
@@ -487,7 +487,7 @@ function showErase(state, kept) {
   $('erase-done').classList.toggle('hidden', state !== 'done');
   if (state === 'ask') {
     $('erase-ask').textContent = $('truth-ask').classList.contains('hidden')
-      ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote.'
+      ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote. The results I publish are totals only, never your reading by itself.'
       : 'Erase your signals, your sheet and your name from this laptop? I keep a short record: when you sat, and my order of the six cards.';
     $('erase-no').focus({ preventScroll: true });
   }
@@ -704,10 +704,18 @@ function setProgress(of, done, series = passOf) {
 const LOST = {
   page: 'The page was closed, so I held the cards.',
   face: 'I lost sight of your face for a moment.',
+  chest: 'I lost sight of your chest for a moment.',
   heart: 'I lost your heartbeat for a moment.',
   breath: 'I lost your breathing for a moment.',
   both: 'I lost your heartbeat and your breathing for a moment.',
+  back: 'I have you again. Stay like that.',
 };
+// asked again twice a second while the cards wait, so it follows what the player does about it
+function holdSay(ev) {
+  $('hold-what').textContent = LOST[ev.lost] ?? LOST.heart;
+  $('hold-hint').textContent = ev.hint || '';
+  $('hold-next').textContent = ev.lost === 'back' ? 'The next card comes in a moment.' : 'The next card waits until I can read you again.';
+}
 // the two rates the SDK gives while I learn your normal, said plainly, never judged
 function showRates(ev) {
   const pulse = ev.pulse && ev.pulse.conf >= 50 ? Math.round(ev.pulse.v) : null;
@@ -733,10 +741,11 @@ function onEvent(ev) {
   switch (ev.type) {
     case 'settle': show('settle'); for (const k of Object.keys(pens)) pens[k] = false; pen('face', false); break;
     case 'frame': drawFrame($('reading').classList.contains('active') ? $('hold-preview') : $('preview'), ev); break;
-    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('still').style.visibility = 'hidden'; $('hold-what').textContent = LOST[ev.lost] ?? LOST.heart; $('hold-hint').textContent = ev.lost === 'page' ? '' : ev.hint || ''; if (!$('reading').classList.contains('active')) show('reading'); break;
+    case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('still').style.visibility = 'hidden'; holdSay(ev); if (!$('reading').classList.contains('active')) show('reading'); break;
+    case 'advice': holdSay(ev); break;
     case 'resume': $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = ''; break;
     case 'progress': setProgress(ev.of, $('progress').querySelectorAll('.done').length, ev.series); break;
-    case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); pen('face', ev.code === 0); break;
+    case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); pen('face', ev.code !== 1); break; // 1: no face found; the other complaints still see you
     case 'live':
       pens.heart = (ev.ap?.length ?? 0) > 10;
       pens.breath = (ev.chest?.length ?? 0) > 10;
@@ -774,7 +783,7 @@ function onEvent(ev) {
     }
     case 'answer': renderAnswer({ ...ev, truth: null }); break;
     case 'aborted': $('intro-msg').textContent = ({ 'stopped by player': 'You stopped the reading.', 'server stopped': 'I was shut down before the reading ended.', 'page closed': 'The page was closed, so I turned the camera off and stopped.' })[ev.reason] ?? `I stopped the reading. ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); $('consent').checked = false; show('intro'); $('intro-msg').scrollIntoView({ block: 'center' }); break;
-    case 'sdkError': $('hint').textContent = $('hold-hint').textContent = `The camera reader stopped (error ${ev.code}): ${ev.message}`; break;
+    case 'sdkError': $('hint').textContent = $('hold-hint').textContent = `The camera reader reported a problem (error ${ev.code}): ${ev.message}`; break;
     default: break;
   }
 }
@@ -919,7 +928,7 @@ function mindLine(went) {
 const RACE_SPEED = 8;
 const race = (() => {
   let r = null, raf = 0;
-  const canvas = () => $('guess-sheet'), scroll = () => $('race-scroll');
+  const canvas = () => $('guess-sheet');
 
   function open(reading) {
     stop();
@@ -927,14 +936,13 @@ const race = (() => {
     let T = 0;
     for (const p of passes) { starts.push(T); T += p.dur; }
     const cards = passes.flatMap((p, k) => p.marks.map((m) => ({ T: starts[k] + m.at, card: m.card, counted: !m.buffer })));
-    r = { passes, starts, end: T, cards, of: cards.filter((c) => c.counted).length, went: reading.went ?? null, sure: settledAfter(reading.went), pos: 0, most: 0, state: 'ready', follow: true, pass: -1, shown: null, art: null, last: 0 };
+    r = { passes, starts, end: T, cards, of: cards.filter((c) => c.counted).length, went: reading.went ?? null, sure: settledAfter(reading.went), pos: 0, most: 0, state: 'ready', shown: null, art: null, last: 0 };
     layout();
     $('race-card').replaceChildren(); $('race-now').classList.add('hidden');
     $('guess').classList.remove('on');
     $('race-start').classList.remove('hidden');
     $('race-start').textContent = REDUCED ? 'Show the first card' : 'Start the drum';
     buttons(); say();
-    scroll().scrollLeft = 0;
   }
   const state = () => ({ sheet: { ...current.sheet, tell: null }, guess: null, truth: null });
 
@@ -963,13 +971,7 @@ const race = (() => {
       if (p.marks[0].at <= t) slice(0, y, next ? Math.min(xOf(next.at) - 1, cssW) : cssW, lay.label);
       // the pen: one line of ink where the drum is now
       ctx.fillStyle = cssVar('--rec-ink'); ctx.fillRect(Math.round(x * dpr), Math.round((y + lay.label) * dpr), Math.max(1, Math.round(1.5 * dpr)), Math.round((lay.strip + 1) * dpr));
-      follow(x, k);
     });
-  }
-  function follow(x, k) {
-    const s = scroll();
-    if (k !== r.pass) { r.pass = k; r.follow = true; }
-    if (r.follow && s.scrollWidth > s.clientWidth + 2) s.scrollLeft = Math.max(0, x - s.clientWidth * 0.72);
   }
 
   const seen = () => r.cards.filter((c) => c.counted && c.T <= r.pos).length;
@@ -1035,7 +1037,7 @@ const race = (() => {
     spoke = -1;
     $('guess').classList.add('on'); // a phone drops the instructions, so the cards fit under the sheet
     $('race-start').classList.add('hidden');
-    if (r.pos >= r.end) { r.pos = 0; r.pass = -1; r.shown = null; }
+    if (r.pos >= r.end) { r.pos = 0; r.shown = null; }
     if (REDUCED) stepOn(); else turn();
     $('race-hold').focus({ preventScroll: true });
   }
@@ -1060,7 +1062,6 @@ const race = (() => {
     // a tap before that card has come up is a slip, not a call, so it costs nothing
     tooEarly: (card) => (!r.most ? (r.state === 'ready' ? 'Start the drum first. Nobody has seen a card yet.' : 'That one was only the warm-up. Wait for the first card that counts.') : !r.cards.some((c) => c.card === card && c.T <= r.pos) && r.most < r.of ? `The ${byId(card).name} hasn't come up yet.` : ''),
     note: (text) => { $('race-say').textContent = text; },
-    letGo: () => { if (r) r.follow = false; },
   };
 })();
 
@@ -1088,8 +1089,6 @@ async function initLibrary() {
   $('race-start').onclick = race.start;
   $('race-hold').onclick = race.hold;
   $('race-all').onclick = race.all;
-  // a hand on the sheet wins over the pen until the next pass
-  for (const ev of ['pointerdown', 'wheel', 'touchstart']) $('race-scroll').addEventListener(ev, race.letGo, { passive: true });
   showShelf();
   const fromUrl = () => { const rid = new URLSearchParams(location.search).get('reading'); return rid && shelf.some((r) => r.id === rid) ? rid : null; };
   if (fromUrl()) openGuess(fromUrl());

@@ -9,13 +9,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { exec, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { startSensing, listCameras, sdkVersion } from './src/sense.js';
 import { CARDS, BUFFER, TIMING, makeSchedule } from './src/protocol.js';
 import { read } from './src/reader.js';
 import { buildSheet } from './src/sheet.js';
-import { startSimulated, parseDrops } from './src/simulate.js';
+import { startSimulated, parseDrops, parseFail } from './src/simulate.js';
 import { publicView, newLibraryId } from './src/public.js';
 import { eraseReading } from './src/erase.js';
+import { TROUBLE, standing, healthy, lostHeart, lostBreath, holdWords, endsReading } from './src/status.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
@@ -23,16 +23,25 @@ const PORT = Number(process.env.PORT ?? 4747);
 // simulated sensor (src/simulate.js): no camera, no key, readings saved apart in
 // tmp/sim-sessions and marked `simulated`.
 // SIM_TRUTH picks the card the simulated player "wrote" (random if unset), SIM_SEED the
-// stream, SIM_DROP signal losses in seconds after start ("120-140,300-310").
+// stream, SIM_DROP signal losses in seconds after start ("120-140,300-310"), SIM_FAIL an SDK
+// error code and when it comes ("4@20": out of credits after 20 s).
 const SIMULATE = process.env.SIMULATE === '1' || process.argv.includes('--simulate');
+// A rehearsal never touches the SDK, so it runs even where Windows blocks the SDK's library.
+const sdk = SIMULATE ? null : await import('./src/sense.js').catch((e) => {
+  console.error(`I couldn't load the SmartSpectra SDK: ${e.message}
+On Windows 11 this is usually Smart App Control; the README says what to do ("If it says could not load packaged runtime").
+Without the SDK you can still play the whole game on a made-up player: npm run rehearse`);
+  process.exit(1);
+});
+const sdkVersion = () => sdk?.sdkVersion() ?? 'none (rehearsal)';
 const READINGS = path.join(ROOT, process.env.READINGS_DIR ?? (SIMULATE ? 'tmp/sim-sessions' : 'tmp/sessions'));
 const KEY = process.env.PRESAGE_API_KEY ?? '';
 const UI = path.join(ROOT, process.env.UI_DIR ?? 'ui');
 // Design renders only (tools/shots): lets a script push events down the same SSE path.
 const DESIGN = process.env.DESIGN === '1';
-const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0), drops: parseDrops(process.env.SIM_DROP), truth: process.env.SIM_TRUTH || null } : null;
+const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0), drops: parseDrops(process.env.SIM_DROP), fail: parseFail(process.env.SIM_FAIL), truth: process.env.SIM_TRUTH || null } : null;
 if (SIM?.truth && !CARDS.some((c) => c.id === SIM.truth)) throw new Error(`SIM_TRUTH must be one of ${CARDS.map((c) => c.id).join(', ')}`);
-const cameras = () => (SIMULATE ? [{ id: -1, name: 'Simulated sensor' }] : listCameras());
+const cameras = () => (SIMULATE ? [{ id: -1, name: 'Simulated sensor' }] : sdk.listCameras());
 
 // BROLL=1 (`npm run start:broll`) films the screen during each reading into broll/<id>.mp4,
 // from the start through the reveal, for the demo video. That includes the camera picture on
@@ -97,7 +106,7 @@ const players = new Set();
 // Every event the page acts on is also written into the reading with its time, so a saved
 // reading can be replayed screen by screen later. Camera frames are never kept, and
 // the 'live' lines are rebuilt from the saved samples instead of stored twice.
-const LOGGED = new Set(['settle', 'validation', 'reading', 'card', 'blank', 'hold', 'resume', 'progress', 'cue']);
+const LOGGED = new Set(['settle', 'validation', 'reading', 'card', 'blank', 'hold', 'advice', 'resume', 'progress', 'cue']);
 const send = (obj) => {
   const line = `data: ${JSON.stringify(obj)}\n\n`;
   // the camera picture is the player's framing guide: it goes to their page only
@@ -151,10 +160,10 @@ function startReading({ cameraIndex = 0, player = '', simCard = null }) {
   let lastLive = 0, fps = 0, talkSince = null, lastCue = 0;
   const counts = {};
   s.arrival = {}; // when each channel last delivered a sample (wall clock)
-  s.lastFaceTrouble = 0; s.lastHint = '';
+  s.said = null; s.trouble = null; // the SDK's last complaint, and the last one that threatens the traces
   const sensor = SIMULATE
-    ? (h) => startSimulated({ truth: simTruth, seed, drops: SIM.drops, ...h })
-    : (h) => startSensing({ apiKey: KEY, cameraId: cam.id, ...h });
+    ? (h) => startSimulated({ truth: simTruth, seed, drops: SIM.drops, fail: SIM.fail, ...h })
+    : (h) => sdk.startSensing({ apiKey: KEY, cameraId: cam.id, ...h });
   try {
     s.handle = sensor({
       onFrame: (f) => send({ type: 'frame', w: f.w, h: f.h, rgb: f.rgb.toString('base64') }),
@@ -176,17 +185,23 @@ function startReading({ cameraIndex = 0, player = '', simCard = null }) {
       },
       onValidation: (v) => {
         s.validation.push(v);
-        if (v.code !== 0) { s.lastHint = v.hint ?? ''; if (FACE_TROUBLE.has(v.code)) s.lastFaceTrouble = Date.now(); }
-        send({ type: 'validation', code: v.code, hint: v.hint });
+        if (v.code !== 0) { s.said = { code: v.code, hint: v.hint ?? '', at: Date.now() }; if (TROUBLE.has(v.code)) s.trouble = s.said; }
       },
       onStatus: (st) => s.status.push({ t: Date.now(), st }),
-      onError: (e) => { s.errors.push({ t: Date.now(), ...e }); send({ type: 'sdkError', ...e }); },
+      onError: (e) => {
+        s.errors.push({ t: Date.now(), ...e });
+        const why = endsReading(e);
+        // on the next tick, since the SDK may say so before it has handed me its handle
+        if (why) s.timers.push(setTimeout(() => { if (session === s && s.phase !== 'reading-done') stopSession(why); }, 0));
+        else send({ type: 'sdkError', ...e });
+      },
       onFps: (f) => { fps = f; if (s.fps.length < 2000) s.fps.push([Date.now(), f]); },
     });
   } catch (e) {
     // the camera did not open (another app holding it, a bad index): free the server for the next try
     session = null;
-    throw new Error(`I couldn't open the camera: ${e.message}. If another app is using it, close that app and try again.`);
+    for (const t of s.timers) clearTimeout(t);
+    throw new Error(endsReading(e) ?? `I couldn't open the camera: ${e.message}. If another app is using it, close that app and try again.`);
   }
   if (BROLL) {
     for (const old of [...brolls.keys()]) stopBroll(old); // the last reveal's film ends before this player sits down
@@ -220,29 +235,26 @@ function startReading({ cameraIndex = 0, player = '', simCard = null }) {
     if (alone && Date.now() - alone >= PAGE_GONE_MS) stopSession('page closed');
   }, 1000));
   send({ type: 'settle', settleMs: TIMING.settleMs });
-  // the sensor may have found the face before the settle screen was up to hear it
-  const said = s.validation.at(-1);
-  if (said) send({ type: 'validation', code: said.code, hint: said.hint });
+  // The page hears the SDK's status when it changes, steadied (src/status.js), not 30 times a second.
+  s.timers.push(setInterval(() => {
+    if (session !== s || !s.validation.length) return;
+    const now = statusOf(s);
+    if (now.code !== s.told?.code || now.hint !== s.told.hint) { s.told = now; send({ type: 'validation', ...now }); }
+  }, 250));
   return s;
 }
+const statusOf = (s) => { const v = standing(s.said, Date.now()); return { code: v?.code ?? 0, hint: v?.hint ?? '' }; };
 
 // The reading depends on the pulse waveform and the chest trace. The SDK stops both
-// when it loses the chest or the face (validation 7, 1, 17), and they take a while to
-// come back, so a card shown then would be wasted.
-const FACE_TROUBLE = new Set([1, 2, 7, 17]);
+// when it loses the chest or the face, and they take a while to come back, so a card
+// shown then would be wasted (src/status.js says when they are fit to use).
 const SETTLE_CLEAN_MS = 8000;
 const SETTLE_GIVE_UP_MS = 180000;
 const SETTLE_SKIN_MS = 60000;
 const PAGE_GONE_MS = 25000;
 const SHOWN_LATE_MS = 1500; // a page that reports a card later than this was not showing it
-function healthy(s, now = Date.now()) {
-  return now - (s.arrival.ap ?? 0) < 3000
-    && now - (s.arrival.chest ?? 0) < 3000
-    && now - s.lastFaceTrouble > 1500;
-}
-
 // the pulse waveform or the chest trace has really stopped arriving, not a flicker of a warning
-const gone = (s, now = Date.now()) => now - (s.arrival.ap ?? 0) >= 3000 || now - (s.arrival.chest ?? 0) >= 3000;
+const gone = (s, now = Date.now()) => lostHeart(s.arrival, now) || lostBreath(s.arrival, now);
 
 // The run: cards in schedule order, one every stepMs. Before each card the reader checks
 // the signals. If they are down it holds (and shows the framing preview) until they have
@@ -264,7 +276,7 @@ function runSchedule(s) {
       if (!cur.unseen && s.k < s.queue.length && age > TIMING.cardMs + 300 && age < TIMING.stepMs - 1000 && gone(s)) { clearTimeout(s.nextStep); hold(s); }
       return;
     }
-    if (age < TIMING.stepMs - 1000 && !healthy(s)) markInterrupted(s, cur);
+    if (age < TIMING.stepMs - 1000 && !healthy(s, Date.now())) markInterrupted(s, cur);
     // no page put it on screen (closed, refreshed, in the background): show it again later
     else if (age > SHOWN_LATE_MS + 300 && age < TIMING.stepMs && !Number.isFinite(cur.shownAt)) { cur.unseen = true; markInterrupted(s, cur); }
   }, 500);
@@ -285,7 +297,7 @@ function markInterrupted(s, p) {
 function step(s) {
   if (session !== s) return;
   if (s.k >= s.queue.length) { finish(s); return; }
-  if (!healthy(s) || !players.size) { hold(s); return; }
+  if (!healthy(s, Date.now()) || !players.size) { hold(s); return; }
   const p = s.queue[s.k];
   const i = s.k;
   s.presentations[i] = { ...p, i, sentAt: Date.now() };
@@ -297,24 +309,20 @@ function step(s) {
   s.timers.push(s.nextStep);
 }
 
-// what the hold says it lost: the page, the face, the heartbeat, the breathing, or both
-function lostWhat(s, now = Date.now()) {
-  if (!players.size) return 'page';
-  if (now - s.lastFaceTrouble <= 1500) return 'face';
-  const heart = now - (s.arrival.ap ?? 0) >= 3000, breath = now - (s.arrival.chest ?? 0) >= 3000;
-  return heart && breath ? 'both' : breath ? 'breath' : 'heart';
-}
-
 function hold(s) {
   const started = Date.now();
   let backSince = null;
   s.holding = true;
   s.handle?.preview(true);
-  send({ type: 'hold', lost: lostWhat(s), hint: s.lastHint || 'Sit back so I can see your face and the top of your chest.' });
+  let words = holdWords(s, started, !!players.size);
+  send({ type: 'hold', ...words });
   const check = () => {
     if (session !== s) return;
     const now = Date.now();
     if (healthy(s, now) && players.size) backSince ??= now; else backSince = null;
+    // what is missing changes as the player moves, and so does what the page tells them
+    const w = holdWords(s, now, !!players.size);
+    if (w.lost !== words.lost || w.hint !== words.hint) { words = w; send({ type: 'advice', ...w }); }
     if (backSince && now - backSince >= 3000) {
       s.holding = false;
       s.holds.push({ at: started, ms: now - started });
@@ -367,10 +375,16 @@ function pendingReveal() {
   } catch { return null; }
 }
 
-function recordTruth(id, card) {
+// one saved reading by its id, and never any other file
+function openSaved(id) {
+  if (!/^[\w-]+$/.test(id)) throw new Error('Bad reading id.');
   const f = sessionFile(id);
   if (!fs.existsSync(f)) throw new Error('No such reading.');
-  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
+  return { f, s: JSON.parse(fs.readFileSync(f, 'utf8')) };
+}
+
+function recordTruth(id, card) {
+  const { f, s } = openSaved(id);
   if (s.erased) throw new Error('This reading was erased.');
   if (!s.answer) throw new Error('This reading has no answer yet.');
   if (s.truth) throw new Error('The card for this reading was already recorded.');
@@ -392,10 +406,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const libraryOwner = () => fs.existsSync(path.join(ROOT, '.library-owner'));
 
 function setShare(id, { share, withName }) {
-  if (!/^[\w-]+$/.test(id)) throw new Error('Bad reading id.');
-  const f = sessionFile(id);
-  if (!fs.existsSync(f)) throw new Error('No such reading.');
-  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const { f, s } = openSaved(id);
   if (s.erased) throw new Error('This reading was erased.');
   if (s.simulated) throw new Error('A rehearsal stays out of the library: its signals are made up.');
   if (share === true && !libraryOwner()) throw new Error('This laptop does not publish the library, so there is nowhere to send this reading.');
@@ -409,10 +420,7 @@ function setShare(id, { share, withName }) {
 // A saved reading as the reveal shows it: no raw samples, no video, nothing but the
 // answer, the sheet and (once told) the card the player wrote.
 function publicReading(id) {
-  if (!/^[\w-]+$/.test(id)) throw new Error('Bad reading id.');
-  const f = sessionFile(id);
-  if (!fs.existsSync(f)) throw new Error('No such reading.');
-  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const { s } = openSaved(id);
   if (s.erased) throw new Error('This reading was erased.');
   if (!s.answer) throw new Error('This reading has no answer yet.');
   return publicView(s);
@@ -440,11 +448,8 @@ function keptReadings() {
 // The player can erase a finished or stopped reading from this laptop, film included. One
 // line stays (src/erase.js): the card I named and the card they wrote, so a miss still counts.
 function eraseSaved(id) {
-  if (!/^[\w-]+$/.test(id)) throw new Error('Bad reading id.');
   if (session?.id === id) throw new Error('This reading is still running. Stop it first.');
-  const f = sessionFile(id);
-  if (!fs.existsSync(f)) throw new Error('No such reading.');
-  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const { f, s } = openSaved(id);
   if (!s.erased) fs.writeFileSync(f, JSON.stringify(eraseReading(s)));
   eraseBroll(id);
   send({ type: 'erased', id }); // the table's chart wipes the traces it still shows
@@ -470,7 +475,8 @@ function refused(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  let url;
+  try { url = new URL(req.url, `http://127.0.0.1:${PORT}`); } catch { return json(res, 400, { error: 'Bad address.' }); }
   const no = url.pathname.startsWith('/api/') && refused(req);
   if (no) return json(res, 403, { error: no });
   try {
@@ -486,12 +492,11 @@ const server = http.createServer(async (req, res) => {
       const one = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
       if (s?.phase === 'settle') {
         one({ type: 'settle', settleMs: TIMING.settleMs });
-        const said = s.validation.at(-1);
-        if (said) one({ type: 'validation', code: said.code, hint: said.hint });
+        if (s.told) one({ type: 'validation', ...s.told });
       }
       else if (s?.phase === 'reading') {
         one({ type: 'reading', of: s.queue.length, series: s.queue.map((q) => q.series), done: s.k });
-        if (s.holding) one({ type: 'hold', lost: lostWhat(s), hint: s.lastHint || 'Sit back so I can see your face and the top of your chest.' });
+        if (s.holding) one({ type: 'hold', ...holdWords(s, Date.now(), !!players.size) });
       }
       return;
     }
@@ -512,7 +517,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/abort') { await stopSession('stopped by player'); return json(res, 200, { ok: true }); }
-    if (req.method === 'POST' && url.pathname === '/api/truth') { const b = await body(req); return json(res, 200, recordTruth(b.id, b.card)); }
+    if (req.method === 'POST' && url.pathname === '/api/truth') { const b = await body(req); return json(res, 200, recordTruth(String(b.id ?? ''), b.card)); }
     if (req.method === 'POST' && url.pathname === '/api/erase') { const b = await body(req); return json(res, 200, eraseSaved(String(b.id ?? ''))); }
     if (req.method === 'POST' && url.pathname === '/api/share') { const b = await body(req); return json(res, 200, setShare(String(b.id ?? ''), b)); }
     if (req.method === 'GET' && url.pathname.startsWith('/api/readings/')) return json(res, 200, publicReading(decodeURIComponent(url.pathname.slice('/api/readings/'.length))));
@@ -520,10 +525,13 @@ const server = http.createServer(async (req, res) => {
     // static files from ui/
     let p = url.pathname === '/' ? '/index.html' : url.pathname === '/watch' ? '/watch.html' : url.pathname;
     const file = path.normalize(path.join(UI, p));
-    if (!file.startsWith(UI)) return json(res, 403, { error: 'forbidden' });
-    if (!fs.existsSync(file)) return json(res, 404, { error: 'not found' });
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
-    fs.createReadStream(file).pipe(res);
+    if (!file.startsWith(UI + path.sep)) return json(res, 403, { error: 'forbidden' });
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return json(res, 404, { error: 'not found' });
+    // a file that cannot be read must cost its own request, never the reading in progress
+    fs.createReadStream(file)
+      .on('open', () => res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' }))
+      .on('error', () => (res.headersSent ? res.destroy() : json(res, 404, { error: 'not found' })))
+      .pipe(res);
   } catch (e) {
     json(res, 400, { error: e.message });
   }

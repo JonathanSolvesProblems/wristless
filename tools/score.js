@@ -1,7 +1,7 @@
 // Score every saved reading and write a summary for the post and the video.
 //
-//   npm run results     tmp/sessions -> results/summary.json
-//   npm run pilot       tmp/sessions -> results/pilot.json
+//   npm run results     tmp/sessions -> results/summary.json (totals), tmp/summary-rows.json
+//   npm run pilot       tmp/sessions -> results/pilot.json (totals), tmp/pilot-rows.json
 //   node tools/score.js <folder> <name> [--simulated]
 //
 // The headline is what Wristless said live, saved before the player told their card, so no
@@ -15,8 +15,10 @@
 // declared before the first card and reported apart: its guess is never in the count.
 //
 // A reading its player erased (src/erase.js) counts with the answer it saved live; it has no
-// signals left, so it is not in the rescored numbers. Nothing that names or dates a player to
-// the minute goes in the file: no reading ids (they are start times), no names, no pulse.
+// signals left, so it is not in the rescored numbers.
+//
+// results/ is public, so it gets totals only: nothing there describes one reading, because its
+// player may never have said yes to that. The line per reading stays in tmp/, on this laptop.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +50,8 @@ for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
   const control = /^control\s+(\w+)/i.exec(s.player ?? '')?.[1];
   if (control) {
     const voids = (s.answer.voids ?? []).map((v) => ({ card: v.card, own: v.card === truth, why: v.why }));
-    controls.push({ control: control.toUpperCase(), date: localDate(s.startedAt), ownCardVoids: voids.filter((v) => v.own), otherVoids: voids.filter((v) => !v.own) });
+    const own = voids.filter((v) => v.own);
+    controls.push({ control: control.toUpperCase(), date: localDate(s.startedAt), ownCardVoids: own.length, why: [...new Set(own.flatMap((v) => v.why))], otherVoids: voids.length - own.length });
     continue;
   }
   const order = s.erased ? (s.answer.order ?? []) : (s.answer.ranking ?? []).map((r) => r.card);
@@ -101,7 +104,7 @@ function tally(rs) {
 }
 
 const summary = {
-  scoredAt: new Date().toISOString(),
+  scoredOn: localDate(Date.now()),
   simulated: SIMULATED,
   frozenAt: frozenAt ? new Date(frozenAt).toISOString() : null,
   namedPlayers: names.size, // distinct first names given; readings without a name are not counted here
@@ -109,7 +112,6 @@ const summary = {
   pilot: tally(rows.filter((r) => !r.graded)),
   untold, // answered readings, erased ones included, whose card was never told: not graded, not hidden
   controls,
-  rows,
 };
 
 // a simulated summary is a check on the pipeline, not a result, so it stays out of results/
@@ -117,6 +119,9 @@ const outDir = SIMULATED ? 'tmp' : 'results';
 fs.mkdirSync(outDir, { recursive: true });
 const out = path.join(outDir, `${name}.json`);
 fs.writeFileSync(out, JSON.stringify(summary, null, 1));
+fs.mkdirSync('tmp', { recursive: true });
+const rowsOut = path.join('tmp', `${name}-rows.json`);
+fs.writeFileSync(rowsOut, JSON.stringify(rows, null, 1));
 
 const line = (label, t) => {
   if (!t.readings) { console.log(`${label}: no readings.`); return; }
@@ -128,5 +133,5 @@ console.log(frozenAt ? `Scoring frozen ${summary.frozenAt} (tag reading-freeze).
 line('Graded', summary.graded);
 line('Pilot', summary.pilot);
 console.log(untold ? `${untold} more where I named a card and the player never told me theirs: not graded.` : 'Every player I named a card for told me theirs.');
-for (const c of controls) console.log(`Control ${c.control}, ${c.date}: ${c.ownCardVoids.length} passes of their own card set aside (${c.ownCardVoids.flatMap((v) => v.why).join(', ') || 'none'}), ${c.otherVoids.length} of other cards. Not in the count.`);
-console.log(`${summary.namedPlayers} named players. Wrote ${out}`);
+for (const c of controls) console.log(`Control ${c.control}, ${c.date}: ${c.ownCardVoids} passes of their own card set aside (${c.why.join(', ') || 'none'}), ${c.otherVoids} of other cards. Not in the count.`);
+console.log(`${summary.namedPlayers} named players. Wrote ${out} (totals) and ${rowsOut} (one line per reading, stays here).`);

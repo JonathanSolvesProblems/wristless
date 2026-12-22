@@ -21,13 +21,14 @@ What this means for Wristless:
 - Beats found in the waveform by `beats()` give 70.9 bpm over the 20 s it ran, against the SDK's own pulse rate of 60 to 78 bpm in the part of that stretch it reported (36.6 to 45.1 s).
 - One after another the belly trace (42.4 s), the pulse waveform (45.8 s) and the skin proxy (46.8 s) stopped. The SDK had asked for more of the chest (validation code 7) on and off until 26.0 s, then not again until 47.0 s, after the first two were gone. None of the three came back before the run ended 8 s later. So the traces can go before the warning comes, and the reader watches the traces themselves. (Corrected 22 December: this line used to say all three stopped within a second of the warning, which the table above does not show.) The reader therefore waits for 8 s of clean signal before the first card, holds the next card whenever the waveform or chest trace stops arriving, and voids and repeats a card whose window was cut ("signal lost").
 - Validation code 5 ("too dark") also appeared: lighting matters.
+- The status comes with every frame, about 30 times a second, and near the edge of the picture it flips between "Place more of the chest in view" and "fine" several times in one second: 63 changes in this run. Said on screen as it comes, that flickers. So a complaint stands for 1.5 s after the SDK last made it, then goes (`src/status.js`).
 - The expression model gave my resting face anything from under 10% to 99% "angry" (median 61% over the run, 94% on the first reading). Only changes from the player's own baseline are used.
-- The skin-response proxy moves within about ±0.01 (unitless). Whether it carries anything is for the pilot.
+- The skin-response proxy moves within about ±0.02 (unitless; the middle 96% of its samples ran from -0.019 to 0.017). Corrected 22 December: this line used to say ±0.01. Whether it carries anything is for the pilot.
 - Cost: about 2 credits.
 
 ## Carried over from round 1 (Unskipped, November 2026)
 
-- The SDK's own validation kept reporting a readable face while the player glanced down at a phone. Wristless therefore reads head turn and tilt from the face mesh (`headPose` in `src/sense.js`).
+- The SDK's own validation kept reporting a readable face while the player glanced down at a phone. Wristless therefore reads head turn and tilt from the face mesh (`headPose` in `src/face.js`).
 - A glance with the eyes only, head still, read as blinking. Wristless scores blinks, so this is planted control C5 in `results/controls.md`.
 - `PULSE_RATE` is a moving average of about 12 s, too slow for a 4 s card. Wristless times beats from the pulse waveform instead (`beats()`).
 - Windows 11 Smart App Control blocks the SDK's unsigned DLLs (error 4551). The fix is in the README under "How to run it".

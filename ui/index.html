@@ -78,7 +78,7 @@
           <picture><source srcset="plates/kymograph-dark.webp" media="(prefers-color-scheme: dark)"><img src="plates/kymograph-ink.webp" width="1240" height="1180" alt=""></picture>
           <canvas id="drum" role="img" aria-label="Ludwig's kymograph, its brush writing your pulse and your breath on the turning drum"></canvas>
         </div>
-        <figcaption>Ludwig's kymograph of 1847, the first recording drum. Its brush is writing your pulse, carried up and down by your breath.</figcaption>
+        <figcaption>Ludwig's kymograph of 1847, the first machine to write down what a body does. Its brush is writing your pulse, carried up and down by your breath.</figcaption>
       </figure>
       <div class="glass">
         <div class="oval"><canvas id="preview" width="384" height="216" aria-label="What the camera sees"></canvas></div>
@@ -98,7 +98,7 @@
       <div id="hold" class="hidden" role="alert">
         <div class="oval"><canvas id="hold-preview" width="384" height="216" aria-label="What the camera sees"></canvas></div>
         <p class="hold-line"><span id="hold-what">I lost your heartbeat for a moment.</span> <span id="hold-hint"></span></p>
-        <p class="whisper">The next card waits until I can see you again.</p>
+        <p id="hold-next" class="whisper">The next card waits until I can read you again.</p>
       </div>
       <div class="mount-foot">
         <div id="progress" class="chrono" aria-hidden="true"></div>
@@ -118,7 +118,7 @@
     <div class="guess-table">
     <figure class="evidence">
       <div class="sheet-stage">
-        <div class="sheet-scroll" id="race-scroll"><canvas id="guess-sheet" role="img" aria-label="The sheet from the drum: one strip per pass, the player's breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas></div>
+        <canvas id="guess-sheet" role="img" aria-label="The sheet from the drum: one strip per pass, the player's breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
         <button id="race-start" class="action">Start the drum</button>
       </div>
       <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
@@ -164,8 +164,8 @@
       <p id="share-done" class="hidden" aria-live="polite"><span id="share-said"></span> <button id="share-undo" class="plain">Take it back</button></p>
     </div>
     <figure class="evidence">
-      <p class="sheet-lead">The whole sheet off the drum, one strip for each pass. <span class="swipe">Slide it sideways to read it all.</span></p>
-      <div class="sheet-scroll"><canvas id="sheet" role="img" aria-label="The sheet from the drum: one strip per pass, your breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas></div>
+      <p class="sheet-lead">The whole sheet off the drum, one strip for each pass.</p>
+      <canvas id="sheet" role="img" aria-label="The sheet from the drum: one strip per pass, your breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
       <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-mine">the card I named</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
     </figure>
     <section class="how" aria-labelledby="how-read">

@@ -7,21 +7,23 @@
 // The stream reacts to the cards the server really shows: step() calls handle.onset(card, t).
 // drops: [{ from, to }] in seconds after start, when the face and chest are "lost": no pulse
 // waveform or chest samples arrive and validation reports code 1, as the SDK does.
+// fail: { code, at }, one SDK error that many seconds after start.
 import { stream, HZ } from '../tools/synth.js';
 
 const round = (v) => Math.round(v * 1e5) / 1e5;
 
-export function startSimulated({ truth, seed = 1, drops = [], onSamples, onValidation, onFps }) {
+export function startSimulated({ truth, seed = 1, drops = [], fail = null, onSamples, onValidation, onError, onFps }) {
   const start = Date.now();
   const gen = stream({ truth, seed, irregular: true, start });
   const lost = (t) => drops.some((d) => t >= start + d.from * 1000 && t < start + d.to * 1000);
-  let t = start, lastRate = start, lastNag = 0, wasLost = false, stopped = false;
+  let t = start, lastRate = start, lastNag = 0, wasLost = false, stopped = false, failed = false;
 
   onFps?.(HZ);
   onValidation?.({ code: 0, hint: '' });
   const timer = setInterval(() => {
     if (stopped) return;
     const now = Date.now(), batch = [];
+    if (fail && !failed && now - start >= fail.at * 1000) { failed = true; onError?.({ code: fail.code, message: 'Simulated error.', retryable: false }); }
     for (; t <= now; t += 1000 / HZ) {
       const off = lost(t);
       for (const x of gen.tick(t)) {
@@ -58,4 +60,12 @@ export function parseDrops(text) {
     if (!m || Number(m[2]) <= Number(m[1])) throw new Error(`SIM_DROP: "${x}" is not from-to in seconds`);
     return { from: Number(m[1]), to: Number(m[2]) };
   });
+}
+
+// "4@20" -> { code: 4, at: 20 }
+export function parseFail(text) {
+  if (!text) return null;
+  const m = /^(\d+)@(\d+(?:\.\d+)?)$/.exec(text);
+  if (!m) throw new Error(`SIM_FAIL: "${text}" is not code@seconds`);
+  return { code: Number(m[1]), at: Number(m[2]) };
 }

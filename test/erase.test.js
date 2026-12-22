@@ -63,6 +63,9 @@ test('a miss its player erased still counts as a miss, scored with the answer sa
   const text = fs.readFileSync(path.join(dir, 'results', 'erase-test.json'), 'utf8');
   assert.ok(!text.includes('Ana'), 'no names in the results file');
   assert.ok(!text.includes(kept.id) && !text.includes(String(kept.startedAt)), 'no reading ids or start times');
+  // results/ is public, and nobody said yes to a line about their reading there
+  assert.ok(!('rows' in sum) && !text.includes(kept.truth.card) && !text.includes(gone.truth.card), 'totals only: no card anyone wrote');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'erase-test-rows.json'), 'utf8')).length, 2, 'the line per reading stays in tmp/');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

@@ -13,7 +13,7 @@ Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to
 ## Trying it
 
 - **No camera, no key:** the [library](https://jonathansolvesproblems.github.io/wristless/). Pick a sheet, start the drum and call the card as soon as you see it. Then see what Wristless said, what the player wrote, and which of you needed fewer cards.
-- **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A made-up player takes your seat: tell it which card you wrote, and its simulated pulse and breath give that card away. Wristless still has to find it from the signals. Every screen says it's a rehearsal.
+- **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A made-up player takes your seat: tell it which card you wrote, and its simulated pulse and breath give that card away. Wristless still has to find it from the signals. Every screen says it's a rehearsal. It never loads the SDK, so it also runs where Windows blocks the SDK's library.
 - **The real thing:** `npm start` with a Presage key and a webcam, below.
 - **For the people watching:** while a reading runs, http://127.0.0.1:4747/watch shows the player's breathing, pulse waveform and skin response live, every card marked as it comes up. Put it on a second screen behind the laptop: the player sees only the cards.
 - **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop the first time, before any reading, is in [`results/sdk-notes.md`](results/sdk-notes.md).
@@ -87,7 +87,7 @@ npm run check
 
 ### If it says "could not load packaged runtime ... smartspectra_capi.dll"
 
-On Windows 11 this is usually Smart App Control. The SmartSpectra SDK's DLLs are not code-signed (SDK 3.5.0), and with Smart App Control **On**, Windows refuses to load them (Windows error 4551). There is no per-file exception: the fix is Windows Security > App & browser control > Smart App Control > Off. Machines where it is Off or in evaluation mode, and macOS and Linux, are not affected.
+On Windows 11 this is usually Smart App Control. `npm run rehearse` and the library page work anyway; a real reading needs the fix. The SmartSpectra SDK's DLLs are not code-signed (SDK 3.5.0), and with Smart App Control **On**, Windows refuses to load them (Windows error 4551). There is no per-file exception: the fix is Windows Security > App & browser control > Smart App Control > Off. Machines where it is Off or in evaluation mode, and macOS and Linux, are not affected.
 
 ## Checks
 
@@ -103,17 +103,17 @@ npm run e2e
 
 ## Results
 
-`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it, and it says how many more ended with me naming a card and the player never telling theirs. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file holds no names, no reading ids and no times of day.
+`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it, and it says how many more ended with me naming a card and the player never telling theirs. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file is public, so it holds totals only: no line about any one reading. That list is written to `tmp/`, which is not in git.
 
 The planted controls, readings where the player breaks a rule on purpose (talks, looks away, leans out) and Wristless must void those passes, are written down in [`results/controls.md`](results/controls.md), each with the outcome I expect. None has been run on a person yet. The same rules are tested on simulated readings in [`test/reader.test.js`](test/reader.test.js).
 
 ## Privacy
 
-The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers (signal values over time, the cards shown and when, the answer) on your laptop, until the player erases it. The first screen lists every reading still kept there, each with its own erase. If the page is closed during a reading, the camera goes off within half a minute.
+The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers on your laptop until the player erases it: the signal values over time, the cards shown and when, the SDK's status messages and frame rate, what the screen said and when, the camera's name, the first name if one was typed, the answer, and the card the player wrote. The first screen lists every reading still kept there, each with its own erase. If the page is closed during a reading, the camera goes off within half a minute.
 
-"Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. A short record stays: when the reading started, Wristless's order of the six cards, the card the player wrote, and when each of those was saved. Nothing about the player's body, and an erased miss still counts as a miss in the results.
+"Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. A short record stays: when the reading started, Wristless's order of the six cards, the card the player wrote, and when each of those was saved. If the reading was ever shared, the random id it had in the library stays too, so the next publish can take it out. Nothing about the player's body, and an erased miss still counts as a miss in the totals.
 
-A reading leaves the laptop only if its player says yes after the reveal, once they have told their card, and only when the library is published. It carries every signal Wristless measured, as numbers over time (pulse waveform and heart rate, chest and belly breathing, the skin estimate, blinks, talking, expression scores, and which way the head and eyes pointed, as a few numbers rather than the face mesh), the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. It is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. Taking it back or erasing it removes it at the next publish (see "The library"). A rehearsal can never be shared.
+A reading leaves the laptop only if its player says yes after the reveal, once they have told their card, and only when the library is published. The one thing I publish without that yes is the totals in `results/summary.json`: how many readings, how many I named. It carries every signal Wristless measured, as numbers over time (pulse waveform and heart rate, chest and belly breathing, the skin estimate, blinks, talking, expression scores, and which way the head and eyes pointed, as a few numbers rather than the face mesh), the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. It is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. Taking it back or erasing it removes it at the next publish (see "The library"). A rehearsal can never be shared.
 
 The server listens on 127.0.0.1 only and answers only its own page: a request from another website, or one that is not JSON, is refused, so no other page can start the camera.
 
@@ -122,7 +122,7 @@ The server listens on 127.0.0.1 only and answers only its own page: a request fr
 Every quote and number in the app, the post and the video, with where it was read, is in [`post/sources.md`](post/sources.md). The ones the video says out loud:
 
 - J. Randall Brown found hidden objects by muscle reading, first for a saloon audience on 5 August 1873. In one of his trademark acts he took an audience member by the wrist and walked them around the room: [Wikipedia, J. Randall Brown](https://en.wikipedia.org/wiki/J._Randall_Brown), citing Nadis (2005) and Jay (1986).
-- Carl Ludwig's kymograph, the first recording drum, 1847: Khilnani, Thaddanee & Khilnani, [*Indian Journal of Pharmacology*, 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3847267/); [Wikipedia, Carl Ludwig](https://en.wikipedia.org/wiki/Carl_Ludwig).
+- Carl Ludwig's kymograph, 1847, the first use of a machine that writes its own record in the study of living bodies: Khilnani, Thaddanee & Khilnani, [*Indian Journal of Pharmacology*, 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3847267/); [Wikipedia, Carl Ludwig](https://en.wikipedia.org/wiki/Carl_Ludwig).
 - The Concealed Information Test, 1959: Lykken, *Journal of Applied Psychology*, 43(6), 1959, [doi:10.1037/h0046060](https://doi.org/10.1037/h0046060).
 - It detects recognition, not lies: Meijer et al., "Memory detection with the Concealed Information Test", [*Psychophysiology*, 2014](https://pubmed.ncbi.nlm.nih.gov/24916920/).
 - Ten SmartSpectra metric types in one reading: `READING_METRICS` in [`src/sense.js`](src/sense.js).

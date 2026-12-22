@@ -311,7 +311,7 @@ button { font: inherit; cursor: pointer; }
 .chrono span.pass-start { margin-left: 10px; } /* a gap where each pass begins */
 #hold { display: grid; justify-items: center; gap: 20px; text-align: center; max-width: 40ch; padding: 12px 0; }
 #hold .oval { width: 220px; }
-.hold-line { margin: 0; font-size: var(--step-1); line-height: 1.35; }
+.hold-line { margin: 0; font-size: var(--step-1); line-height: 1.35; min-height: 4.05em; } /* three lines, so nothing below jumps as the words change */
 
 /* ---------- the reveal ---------- */
 /* the card, its name and the moment it gave itself away share the first view */
@@ -337,8 +337,6 @@ button { font: inherit; cursor: pointer; }
   .evidence { padding: 14px 0 12px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
 }
 #sheet, #guess-sheet { width: 100%; display: block; }
-.sheet-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
-.swipe { display: none; }
 .sheet-key { display: flex; flex-wrap: wrap; gap: 4px 22px; padding-top: 8px; border-top: 1px solid var(--rec-faint); color: var(--rec-soft); }
 .sheet-key b { color: var(--rec-ink); }
 .sheet-key span { white-space: nowrap; }
@@ -504,9 +502,9 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
   .tell { font-size: var(--step-0); }
   #verdict { font-size: var(--step-2); margin: 0; }
   .evidence { margin: 32px -18px 0; padding: 12px 10px 10px; }
-  /* a phone reads the sheet at a width where the card marks and traces stay legible, and slides it */
-  #sheet, #guess-sheet { width: 760px; max-width: none; }
-  /* the race on a phone: the sheet follows the pen, the six cards in one row right under it */
+  /* a phone shows the whole sheet at once, each strip a little taller: a card is found by
+     comparing it with itself in the other passes, which a sheet that slides would hide */
+  /* the race on a phone: the sheet, then the six cards in one row right under it */
   .guess-head { gap: 8px 16px; }
   .guess-head h2 { font-size: var(--step-2); }
   .guess-head .lede { font-size: var(--step-0); grid-column: 1 / -1; }
@@ -522,7 +520,6 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
   #guess-cards { flex-wrap: nowrap; gap: 8px; }
   #guess-cards .card { --w: calc((100cqi - 40px) / 6); }
   #race-say { flex-basis: 100%; font-size: var(--step-0); }
-  .swipe { display: inline; }
   .sheet-key { gap: 2px 14px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "print" "order" "notes"; gap: 22px; }
   .watch { padding: 0 18px; }

@@ -143,6 +143,11 @@ try {
     const interrupted = before.presentations.filter((p) => p?.interrupted).length;
     check('the signal loss was caught (hold, or card marked and shown again)', holds + interrupted > 0 && (interrupted === 0 || retries > 0), `holds ${holds}, interrupted ${interrupted}, retries ${retries}, voids ${answer.voids.length}`);
   }
+  if (events.some((e) => e.type === 'hold')) {
+    const told = events.filter((e) => e.type === 'hold' || e.type === 'advice');
+    const last = told.at(-1);
+    check('the hold says what is missing, then that it is back, before the cards go on', told[0].lost === 'face' && /face not found/.test(told[0].hint) && last.lost === 'back' && !last.hint, told.map((e) => e.lost).join(' > '));
+  }
   check('sheet built for the reveal, three passes', before.sheet?.passes?.length === 3, `tell ${JSON.stringify(before.sheet?.tell)?.slice(0, 80)}`);
   check("the watchers' chart got every card and the skin trace", watched.cards === cards.length && watched.skin > 20, `${watched.cards} cards, ${watched.skin} skin lines`);
 
@@ -161,11 +166,12 @@ try {
   execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e-real'], { cwd: ROOT, encoding: 'utf8' });
   const realSum = JSON.parse(fs.readFileSync(path.join(ROOT, 'results', 'sim-e2e-real.json'), 'utf8'));
   check('a real summary ignores simulated readings', realSum.graded.readings + realSum.pilot.readings === 0);
-  fs.rmSync(path.join(ROOT, 'results', 'sim-e2e-real.json'), { force: true });
+  for (const f of ['results/sim-e2e-real.json', 'tmp/sim-e2e-real-rows.json']) fs.rmSync(path.join(ROOT, f), { force: true });
   const sim = execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e', '--simulated'], { cwd: ROOT, encoding: 'utf8' });
   const summary = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e.json'), 'utf8'));
-  const row = summary.rows[0];
-  check('re-scoring gives the same answer as the live one', summary.rows.length === 1 && row.rescored?.sameAsLive, row && `live ${row.live}, re-scored ${row.rescored?.guess}, truth ${row.truth}`);
+  const rows = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e-rows.json'), 'utf8')), row = rows[0];
+  check('the published summary holds totals, no line about one reading', summary.pilot.readings === 1 && !('rows' in summary) && !JSON.stringify(summary).includes(TRUTH));
+  check('re-scoring gives the same answer as the live one', rows.length === 1 && row.rescored?.sameAsLive, row && `live ${row.live}, re-scored ${row.rescored?.guess}, truth ${row.truth}`);
   console.log(sim.trim());
 
   // only this laptop's own page may call the server

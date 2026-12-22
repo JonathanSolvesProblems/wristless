@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { beats, lineLength, eyesDownMs } from '../src/features.js';
-import { eyeOpen } from '../src/sense.js';
+import { eyeOpen } from '../src/face.js';
 import { read } from '../src/reader.js';
 import { CARDS } from '../src/protocol.js';
 import { synth } from '../tools/synth.js';

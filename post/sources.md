@@ -51,7 +51,7 @@ Every quote and number Wristless's post, video and app use, with where it was re
 ## The recording drum
 
 - Khilnani, Thaddanee & Khilnani, "The smoked drum", *Indian Journal of Pharmacology*, 45(6), 643–645, 2013. https://pmc.ncbi.nlm.nih.gov/articles/PMC3847267/ : "Mechanical kymograph was invented by German physiologist Carl Ludwig (1816-1895) in 1847."
-- Carl Ludwig, Wikipedia (text of the 1911 Encyclopaedia Britannica): the kymograph "afforded the first instance of the use of the graphic method in physiological inquiries." https://en.wikipedia.org/wiki/Carl_Ludwig
+- Carl Ludwig, Wikipedia (text of the 1911 Encyclopaedia Britannica): the kymograph "afforded the first instance of the use of the graphic method in physiological inquiries." https://en.wikipedia.org/wiki/Carl_Ludwig (Not "the first recording drum": Thomas Young described recording on a turning cylinder in 1807. The app, README and post say what this source says, and the video no longer says "first".)
 
 ## The SDK
 
@@ -60,6 +60,6 @@ Every quote and number Wristless's post, video and app use, with where it was re
 
 ## Measured by Wristless
 
-- `results/summary.json` (`npm run results`): every reading whose player told their card, scored by the answer Wristless saved live before it was told, graded readings (after tag `reading-freeze`) apart from the pilot, erased readings included; plus each signal alone and Lykken's points, rescored. Filled after the pilot.
+- `results/summary.json` (`npm run results`), totals only: every reading whose player told their card, scored by the answer Wristless saved live before it was told, graded readings (after tag `reading-freeze`) apart from the pilot, erased readings included; plus each signal alone and Lykken's points, rescored. Filled after the pilot.
 - `results/library.json` (`npm run check`): the published readings scored again, and whether each matches what was said live.
 - `results/sdk-notes.md`: the first live SDK run on this laptop, 10 December 2026 (pulse beats counted from the waveform: 70.9 bpm over about 20 s, against the SDK's own 60 to 78 in that stretch).

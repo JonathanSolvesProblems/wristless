@@ -20,7 +20,7 @@
     "check": "node tools/library.js check",
     "publish-library": "node tools/library.js publish",
     "site": "node tools/build-site.js",
-    "test": "node --test"
+    "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
     "@smartspectra/node-sdk": "^3.5.0"
