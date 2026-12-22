@@ -211,6 +211,14 @@ function startReading({ cameraIndex = 0, player = '', simCard = null }) {
     } else s.timers.push(setTimeout(waitReady, 500));
   };
   s.timers.push(setTimeout(waitReady, 500));
+  // The camera is on for the player's page only. A refresh is back within seconds; a page that
+  // stays closed ends the reading and turns the camera off.
+  let alone = null;
+  s.timers.push(setInterval(() => {
+    if (session !== s || s.phase === 'reading-done') return;
+    if (players.size) alone = null; else alone ??= Date.now();
+    if (alone && Date.now() - alone >= PAGE_GONE_MS) stopSession('page closed');
+  }, 1000));
   send({ type: 'settle', settleMs: TIMING.settleMs });
   // the sensor may have found the face before the settle screen was up to hear it
   const said = s.validation.at(-1);
@@ -225,6 +233,7 @@ const FACE_TROUBLE = new Set([1, 2, 7, 17]);
 const SETTLE_CLEAN_MS = 8000;
 const SETTLE_GIVE_UP_MS = 180000;
 const SETTLE_SKIN_MS = 60000;
+const PAGE_GONE_MS = 25000;
 const SHOWN_LATE_MS = 1500; // a page that reports a card later than this was not showing it
 function healthy(s, now = Date.now()) {
   return now - (s.arrival.ap ?? 0) < 3000
@@ -313,7 +322,7 @@ function hold(s) {
       send({ type: 'resume' });
       const last = s.presentations[s.k - 1];
       s.timers.push(setTimeout(() => step(s), Math.max(1500, last ? last.sentAt + TIMING.stepMs - now : 0)));
-    } else if (now - started > 90000) stopSession(players.size ? 'I lost your signals for more than a minute and a half.' : 'The page was closed for more than a minute and a half.');
+    } else if (now - started > 90000) stopSession('I lost your signals for more than a minute and a half.');
     else s.timers.push(setTimeout(check, 500));
   };
   s.timers.push(setTimeout(check, 500));
@@ -409,6 +418,25 @@ function publicReading(id) {
   return publicView(s);
 }
 
+// Every reading still kept on this laptop, newest first, so each can be opened again or erased
+// long after its screen is gone. Only when it was and how far it got: no name, no card.
+const keptRows = new Map(); // file -> { mtimeMs, row }, since a reading's file is several MB
+function keptReadings() {
+  if (session) return []; // a running reading has the laptop to itself
+  const files = fs.existsSync(READINGS) ? fs.readdirSync(READINGS).filter((f) => /^[\w-]+\.json$/.test(f)) : [];
+  for (const f of files) {
+    const { mtimeMs } = fs.statSync(path.join(READINGS, f));
+    if (keptRows.get(f)?.mtimeMs === mtimeMs) continue;
+    let row = null;
+    try {
+      const s = JSON.parse(fs.readFileSync(path.join(READINGS, f), 'utf8'));
+      if (s.id && !s.erased) row = { id: s.id, at: s.startedAt, state: !s.answer ? 'stopped' : s.truth ? 'told' : 'untold', shared: !!s.share, simulated: !!s.simulated };
+    } catch { /* not a reading, or one being written */ }
+    keptRows.set(f, { mtimeMs, row });
+  }
+  return files.map((f) => keptRows.get(f)?.row).filter(Boolean).sort((a, b) => b.at - a.at);
+}
+
 // The player can erase a finished or stopped reading from this laptop, film included. One
 // line stays (src/erase.js): the card I named and the card they wrote, so a miss still counts.
 function eraseSaved(id) {
@@ -467,6 +495,7 @@ const server = http.createServer(async (req, res) => {
       }
       return;
     }
+    if (url.pathname === '/api/kept') return json(res, 200, { readings: keptReadings() });
     if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, simAsks: SIMULATE && !SIM.truth, filming: BROLL, owner: libraryOwner(), busy: !!session, pending: session ? null : pendingReveal() });
     if (req.method === 'POST' && url.pathname === '/api/start') { const b = await body(req); const s = startReading(b); return json(res, 200, { id: s.id }); }
     if (req.method === 'POST' && url.pathname === '/api/shown') {

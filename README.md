@@ -2,7 +2,7 @@
 
 **Think of a card. Wristless finds it from your breath and your heartbeat, through a webcam, without touching you.**
 
-In the 1870s, stage mentalists found a hidden object by holding a spectator's wrist and feeling them react as they walked past it. Wristless does the same thing with no wrist: you pick one of six cards and write it down, the cards pass on screen three times, and the [Presage SmartSpectra SDK](https://smartspectra.presagetech.com/) reads your pulse waveform, chest and belly breathing, a skin-response estimate, blinks and expressions on your own laptop. The card you react to is the one it names.
+J. Randall Brown, a mentalist famous in the 1870s, would take someone from the audience by the wrist, walk them around the room and find the things it had secretly chosen from the way they reacted. Wristless does it with no wrist: you pick one of six cards and write it down, the cards pass on screen three times, and the [Presage SmartSpectra SDK](https://smartspectra.presagetech.com/) reads your pulse waveform, chest and belly breathing, a skin-response estimate, blinks and expressions on your own laptop. The card you react to is the one it names.
 
 The method is the Concealed Information Test from psychophysiology: one item you know among items you don't, repeated in a fresh random order, scored by comparing reactions within each pass.
 
@@ -16,7 +16,7 @@ Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to
 - **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A made-up player takes your seat: tell it which card you wrote, and its simulated pulse and breath give that card away. Wristless still has to find it from the signals. Every screen says it's a rehearsal.
 - **The real thing:** `npm start` with a Presage key and a webcam, below.
 - **For the people watching:** while a reading runs, http://127.0.0.1:4747/watch shows the player's breathing, pulse waveform and skin response live, every card marked as it comes up. Put it on a second screen behind the laptop: the player sees only the cards.
-- **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop, before any game code was written, is in [`results/sdk-notes.md`](results/sdk-notes.md).
+- **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop the first time, before any reading, is in [`results/sdk-notes.md`](results/sdk-notes.md).
 - **Checking the numbers yourself:** `npm run check` scores every published reading again and compares it with what Wristless said live.
 
 ## How to run it
@@ -103,13 +103,13 @@ npm run e2e
 
 ## Results
 
-`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file holds no names, no reading ids and no times of day.
+`npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it, and it says how many more ended with me naming a card and the player never telling theirs. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file holds no names, no reading ids and no times of day.
 
 The planted controls, readings where the player breaks a rule on purpose (talks, looks away, leans out) and Wristless must void those passes, are written down in [`results/controls.md`](results/controls.md), each with the outcome I expect. None has been run on a person yet. The same rules are tested on simulated readings in [`test/reader.test.js`](test/reader.test.js).
 
 ## Privacy
 
-The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers (signal values over time, the cards shown and when, the answer) on your laptop, until the player erases it.
+The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers (signal values over time, the cards shown and when, the answer) on your laptop, until the player erases it. The first screen lists every reading still kept there, each with its own erase. If the page is closed during a reading, the camera goes off within half a minute.
 
 "Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. A short record stays: when the reading started, Wristless's order of the six cards, the card the player wrote, and when each of those was saved. Nothing about the player's body, and an erased miss still counts as a miss in the results.
 

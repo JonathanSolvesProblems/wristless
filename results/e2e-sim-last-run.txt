@@ -1,20 +1,20 @@
 # Last run of npm run e2e (simulated sensor; checks the pipeline, says nothing about real people)
-# 2026-12-22T06:50Z, node v24.22.3
+# 2026-12-22T07:28Z, node v24.22.3
 
 PASS  config says simulated, needs no key  (Simulated sensor)
 PASS  the watchers' chart is served at /watch
-PASS  reading starts  (sim-2026-12-22T06-44-33-715Z)
+PASS  reading starts  (sim-2026-12-22T07-22-45-443Z)
 PASS  a second reading is refused while one runs  (A reading is already running.)
-PASS  answer saved before the card is entered  (saved 2026-12-22T06:49:57.812Z)
+PASS  answer saved before the card is entered  (saved 2026-12-22T07:28:09.977Z)
 PASS  saved file is marked simulated, card not in it
 PASS  three passes shown  (cards per pass 7, 6, 6)
 PASS  every card reported as shown
-PASS  late and repeated reports do not move a card  (shown 32 to 42 ms after sending)
-PASS  the reading keeps its own event log for replay  (67 events)
+PASS  late and repeated reports do not move a card  (shown 33 to 42 ms after sending)
+PASS  the reading keeps its own event log for replay  (68 events)
 PASS  settled no sooner than the protocol allows  (35.3 s of settle)
 PASS  the signal loss was caught (hold, or card marked and shown again)  (holds 1, interrupted 1, retries 1, voids 1)
-PASS  sheet built for the reveal, three passes  (tell {"i":3,"series":1,"at":51049,"clock":"0:49","signal":"skinRise","sentence":"When)
-PASS  the watchers' chart got every card and the skin trace  (20 cards, 596 skin lines)
+PASS  sheet built for the reveal, three passes  (tell {"i":3,"series":1,"at":51265,"clock":"0:49","signal":"heartSlowing","sentence":")
+PASS  the watchers' chart got every card and the skin trace  (20 cards, 592 skin lines)
 PASS  card entered  ({"hit":true,"topTwo":true,"rankOfTruth":1})
 PASS  card cannot be entered twice  (The card for this reading was already recorded.)
 PASS  truth written after the answer
@@ -27,8 +27,10 @@ PASS  erasing keeps a short record: the answer and the card, no signals, no name
 PASS  the table's chart is told to wipe an erased reading
 PASS  an erased reading cannot be opened again  (This reading was erased.)
 PASS  an erased reading still counts, with the answer said live
-PASS  with only a watcher connected, no card is shown and the hold says the page is gone  (hold page, cards 0)
+PASS  with the page closed, no card is shown and the camera goes off within half a minute  (off after 27 s, cards 0)
+PASS  the stopped reading is on the list of kept ones, the erased one is not  (stopped)
+PASS  a kept reading can be erased from the list
 
 Simulated player wrote QH; Wristless named QH (rank of the true card 1). The simulation only checks the pipeline; it says nothing about real people.
 
-27 of 27 checks passed.
+29 of 29 checks passed.

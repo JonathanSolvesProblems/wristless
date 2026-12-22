@@ -190,16 +190,21 @@ try {
   const t = afterErase.pilot;
   check('an erased reading still counts, with the answer said live', t.readings === 1 && t.erased === 1 && t.hits === (answer.guess === TRUTH ? 1 : 0));
 
-  // a watcher's screen is not the player's page: with only the chart open, the cards wait
+  // a watcher's screen is not the player's page: with only the chart open, no card is shown and
+  // the camera goes off by itself
   player.destroy();
   await new Promise((r) => setTimeout(r, 300));
   const shownBefore = watched.cards;
   watched.holds = [];
   const second = await request('POST', '/api/start', { player: 'simulated' });
-  const until = Date.now() + 120000;
-  while (!watched.holds.length && Date.now() < until) await new Promise((r) => setTimeout(r, 500));
-  check('with only a watcher connected, no card is shown and the hold says the page is gone', second.status === 200 && watched.holds[0] === 'page' && watched.cards === shownBefore, `hold ${watched.holds[0] ?? 'none'}, cards ${watched.cards - shownBefore}`);
-  await request('POST', '/api/abort', {});
+  const from = Date.now(), running = async () => (await request('GET', '/api/config')).body.busy;
+  while (await running() && Date.now() - from < 60000) await new Promise((r) => setTimeout(r, 500));
+  const off = (Date.now() - from) / 1000;
+  check('with the page closed, no card is shown and the camera goes off within half a minute', second.status === 200 && off <= 30 && watched.cards === shownBefore, `off after ${off.toFixed(0)} s, cards ${watched.cards - shownBefore}`);
+  const left = (await request('GET', '/api/kept')).body.readings;
+  check('the stopped reading is on the list of kept ones, the erased one is not', left.some((r) => r.id === second.body.id && r.state === 'stopped') && !left.some((r) => r.id === id), left.map((r) => r.state).join(', '));
+  await request('POST', '/api/erase', { id: second.body.id });
+  check('a kept reading can be erased from the list', !(await request('GET', '/api/kept')).body.readings.some((r) => r.id === second.body.id));
   watcher.destroy();
   console.log(`\nSimulated player wrote ${TRUTH}; Wristless named ${answer.guess} (rank of the true card ${truth.body.rankOfTruth}). The simulation only checks the pipeline; it says nothing about real people.`);
   done(checks.every((c) => c.ok) ? 0 : 1);

@@ -511,8 +511,45 @@ async function eraseStopped() {
     await post('/api/erase', { id: stoppedId });
     stoppedId = null;
     $('erase-stopped').classList.add('hidden');
+    showKept();
     $('intro-msg').textContent = 'Erased. Nothing from that reading is left on this laptop but the time it started.';
   } catch (e) { $('intro-msg').textContent = e.message; }
+}
+
+// Every reading still on this laptop, from the first screen: erasing must not depend on the
+// reveal still being open. Folded away, and it never says which card anyone wrote.
+async function showKept({ open = $('kept-open').getAttribute('aria-expanded') === 'true' } = {}) {
+  let kept = [];
+  try { kept = (await (await fetch('/api/kept')).json()).readings ?? []; } catch { /* the server is gone: nothing to list */ }
+  open &&= kept.length > 0;
+  $('kept').classList.toggle('hidden', !kept.length && !$('kept-msg').textContent);
+  $('kept-open').classList.toggle('hidden', !kept.length);
+  $('kept-open').textContent = `${kept.length === 1 ? 'One reading is' : `${kept.length} readings are`} kept on this laptop`;
+  $('kept-open').setAttribute('aria-expanded', String(open));
+  $('kept-list').classList.toggle('hidden', !open);
+  $('kept-list').replaceChildren(...kept.map(keptRow));
+}
+const FATE = { told: 'Finished', untold: "Finished, but you never told me your card", stopped: 'Stopped early' };
+function keptRow(r) {
+  const make = (tag, cls, text, onclick) => Object.assign(document.createElement(tag), { className: cls, textContent: text, ...(onclick ? { onclick } : {}) });
+  const li = document.createElement('li');
+  const when = new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hour12: true });
+  const what = make('span', 'what', when);
+  what.append(make('i', '', `${r.simulated ? 'Rehearsal. ' : ''}${FATE[r.state]}${r.shared ? ', shared to the library' : ''}`));
+  const erase = make('button', 'plain', 'Erase', () => {
+    const sure = make('p', 'sure', r.state === 'stopped' ? 'Erase everything it recorded?' : `Erase its signals, its sheet and the name? I keep when you sat, my order of the six cards${r.state === 'told' ? ' and the card you wrote' : ''}.${r.shared ? ' It leaves the library the next time that is published.' : ''}`);
+    const yes = make('button', 'plain', 'Yes, erase it', async () => {
+      try { await post('/api/erase', { id: r.id }); $('kept-msg').textContent = `Erased the reading of ${when}.`; if (stoppedId === r.id) { stoppedId = null; $('erase-stopped').classList.add('hidden'); } } catch (e) { $('kept-msg').textContent = e.message; }
+      await showKept(); (($('kept-open').classList.contains('hidden')) ? $('start') : $('kept-open')).focus({ preventScroll: true });
+    });
+    const no = make('button', 'plain', 'Keep it', () => { sure.remove(); erase.classList.remove('hidden'); erase.focus({ preventScroll: true }); });
+    const answers = make('span', 'answers', ''); answers.append(yes, no); sure.append(answers); li.append(sure); erase.classList.add('hidden'); no.focus({ preventScroll: true });
+  });
+  erase.setAttribute('aria-label', `Erase the reading of ${when}`);
+  const open = r.state === 'stopped' ? document.createElement('span') : make('button', 'plain', 'Open', () => { location.href = `/?reading=${encodeURIComponent(r.id)}`; });
+  if (r.state !== 'stopped') open.setAttribute('aria-label', `Open the reading of ${when}`);
+  li.append(what, open, erase);
+  return li;
 }
 
 // ---------- the reveal ----------
@@ -736,7 +773,7 @@ function onEvent(ev) {
       break;
     }
     case 'answer': renderAnswer({ ...ev, truth: null }); break;
-    case 'aborted': $('intro-msg').textContent = ({ 'stopped by player': 'You stopped the reading.', 'server stopped': 'I was shut down before the reading ended.' })[ev.reason] ?? `I stopped the reading. ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); $('consent').checked = false; show('intro'); $('intro-msg').scrollIntoView({ block: 'center' }); break;
+    case 'aborted': $('intro-msg').textContent = ({ 'stopped by player': 'You stopped the reading.', 'server stopped': 'I was shut down before the reading ended.', 'page closed': 'The page was closed, so I turned the camera off and stopped.' })[ev.reason] ?? `I stopped the reading. ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); $('consent').checked = false; show('intro'); $('intro-msg').scrollIntoView({ block: 'center' }); break;
     case 'sdkError': $('hint').textContent = $('hold-hint').textContent = `The camera reader stopped (error ${ev.code}): ${ev.message}`; break;
     default: break;
   }
@@ -788,7 +825,7 @@ function showShelf() {
     const li = document.createElement('li');
     const no = document.createElement('span'); no.className = 'no'; no.textContent = r.n;
     const b = document.createElement('button'); b.className = 'plain'; b.textContent = sitter(r);
-    b.onclick = () => openGuess(r.id);
+    b.onclick = () => openGuess(r.id, { step: true });
     const when = document.createElement('span'); when.className = 'when'; when.textContent = day(r.date);
     li.append(no, b, when);
     const mine = g[r.id];
@@ -800,36 +837,39 @@ function showShelf() {
     return li;
   }));
   $('shelf-empty').classList.toggle('hidden', shelf.length > 0);
+  for (const id of ['invite', 'score-them']) $(id).classList.toggle('hidden', !shelf.length); // nothing to invite anyone to yet
   $('shelf').classList.toggle('hidden', !shelf.length);
   const done = shelf.filter((r) => g[r.id]);
   const next = shelf.find((r) => !g[r.id]) ?? shelf[0];
   $('next-sheet').classList.toggle('hidden', !shelf.length);
   $('next-sheet').textContent = !done.length ? 'Read the first sheet' : done.length < shelf.length ? 'Read the next sheet' : 'Look at the first sheet again';
-  $('next-sheet').onclick = () => next && openGuess(next.id);
+  $('next-sheet').onclick = () => next && openGuess(next.id, { step: true });
   const you = done.filter((r) => g[r.id].you === g[r.id].truth).length, me = done.filter((r) => g[r.id].me === g[r.id].truth).length;
   const first = done.filter((r) => quicker(g[r.id])).length;
   $('tally').textContent = done.length ? `So far you named ${you} of ${done.length}. I named ${me} of ${done.length}.${first ? ` You got there first ${first === 1 ? 'once' : first === 2 ? 'twice' : `${first} times`}.` : ''}` : '';
 }
 
-async function openGuess(id) {
+const sheetUrl = (id) => `?reading=${encodeURIComponent(id)}`;
+// opening a sheet from the shelf is a step the browser's Back button can undo
+async function openGuess(id, { step = false } = {}) {
   try { current = await loadReading(id); } catch (e) { $('tally').textContent = e.message; return; }
   // a sheet already guessed opens on the answer: the first guess is the one that counts
   const before = guesses()[id];
-  if (before) { history.replaceState(null, '', `?reading=${encodeURIComponent(id)}`); renderAnswer({ ...current, visitor: before }); return; }
+  if (step) history.pushState({ sheet: id }, '', sheetUrl(id));
+  if (before) { renderAnswer({ ...current, visitor: before }); return; }
   $('guess-title').textContent = `Which card did ${current.player || 'they'} write?`;
   $('guess-cards').replaceChildren(...config.cards.map((x) => {
     const el = cardEl(x, 'small', 'button');
     el.onclick = () => guessCard(x.id);
     return el;
   }));
-  history.replaceState(null, '', `?reading=${encodeURIComponent(id)}`);
   show('guess');
   requestAnimationFrame(() => race.open(current));
 }
 
 function guessCard(card) {
   const early = race.tooEarly(card);
-  if (early) { $('race-say').textContent = early; return; }
+  if (early) { race.note(early); return; }
   const g = guesses();
   g[current.id] ??= { you: card, me: current.guess, truth: current.truth, ...race.call() };
   race.stop();
@@ -939,6 +979,7 @@ const race = (() => {
     r.shown = c;
     $('race-card').replaceChildren(...(c ? [cardEl(byId(c.card), 'small')] : []));
     $('race-now').classList.toggle('hidden', !c);
+    say(); // a note about a tap that came too early has had its time
   }
 
   // what I'd have had by the end of the pass just written: whether, never which
@@ -947,7 +988,7 @@ const race = (() => {
     let text = '';
     if (r.state === 'ready') text = 'Nobody has seen a card yet.';
     else if (r.pos >= r.end) text = 'That was the last card. Which one did they write?';
-    else if (k === 0) text = `Pass 1 of ${n}. The first card is a warm-up.`;
+    else if (k === 0) text = `Pass 1 of ${n}. ${seen() ? 'Every card counts now.' : 'The first card is a warm-up.'}`;
     else {
       const by = r.cards.filter((c) => c.counted && c.T < r.starts[k]).length, had = r.went?.[by - 1];
       text = `Pass ${k + 1} of ${n}. ${!r.went ? 'The same six cards, in a new order.' : r.sure != null && r.sure <= by ? "I'd have had my card by now." : had ? "I'd still have been in two minds." : "I'd have had nothing yet."}`;
@@ -1018,13 +1059,18 @@ const race = (() => {
     call: () => ({ at: r.most, sure: r.sure, of: r.of }),
     // a tap before that card has come up is a slip, not a call, so it costs nothing
     tooEarly: (card) => (!r.most ? (r.state === 'ready' ? 'Start the drum first. Nobody has seen a card yet.' : 'That one was only the warm-up. Wait for the first card that counts.') : !r.cards.some((c) => c.card === card && c.T <= r.pos) && r.most < r.of ? `The ${byId(card).name} hasn't come up yet.` : ''),
+    note: (text) => { $('race-say').textContent = text; },
     letGo: () => { if (r) r.follow = false; },
   };
 })();
 
 function backToShelf() {
-  race.stop();
+  if (history.state?.sheet) { history.back(); return; } // popstate brings the shelf
   history.replaceState(null, '', location.pathname);
+  toShelf();
+}
+function toShelf() {
+  race.stop();
   showShelf();
   show('intro');
   // back where they left: the shelf, with the tally just updated
@@ -1045,8 +1091,9 @@ async function initLibrary() {
   // a hand on the sheet wins over the pen until the next pass
   for (const ev of ['pointerdown', 'wheel', 'touchstart']) $('race-scroll').addEventListener(ev, race.letGo, { passive: true });
   showShelf();
-  const rid = new URLSearchParams(location.search).get('reading');
-  if (rid && shelf.some((r) => r.id === rid)) openGuess(rid);
+  const fromUrl = () => { const rid = new URLSearchParams(location.search).get('reading'); return rid && shelf.some((r) => r.id === rid) ? rid : null; };
+  if (fromUrl()) openGuess(fromUrl());
+  addEventListener('popstate', () => { if (fromUrl()) openGuess(fromUrl()); else toShelf(); });
 }
 
 function repaintOnResize() {
@@ -1073,7 +1120,8 @@ async function init() {
     $('sim-field').classList.remove('hidden');
   }
   $('camera').replaceChildren(...config.cameras.map((n, i) => Object.assign(document.createElement('option'), { value: i, textContent: n })));
-  if (config.cameras.length === 1) {
+  if (config.simulated) $('camera-field').classList.add('hidden'); // a rehearsal has no camera to choose
+  else if (config.cameras.length === 1) {
     $('camera-field').classList.add('hidden');
     $('camera-one').textContent = "I can see one camera, so I'll use it.";
     $('camera-one').classList.remove('hidden');
@@ -1109,7 +1157,9 @@ async function init() {
   $('erase-no').onclick = () => { showErase('offer'); $('erase').focus({ preventScroll: true }); };
   $('erase-yes').onclick = eraseThis;
   $('erase-stopped').onclick = eraseStopped;
-  $('again').onclick = () => { stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; $('sim-card').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
+  $('again').onclick = () => { stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; $('sim-card').value = ''; $('kept-msg').textContent = ''; history.replaceState(null, '', location.pathname); show('intro'); showKept(); };
+  $('kept-open').onclick = () => showKept({ open: $('kept-open').getAttribute('aria-expanded') !== 'true' });
+  showKept();
   // a saved reading, replayed: /?reading=<id>
   // or the last reveal whose card was never told, if this page was refreshed or reopened
   const rid = new URLSearchParams(location.search).get('reading') ?? config.pending;

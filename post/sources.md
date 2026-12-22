@@ -38,6 +38,7 @@ Every quote and number Wristless's post, video and app use, with where it was re
 
 - Barland, G. H. (1978). *Polygraph*, 7(3). https://polygraph.org/docs/polygraph_1978_073.pdf : "the number test, also known as the stimulation test, stim test, or card test ... In other variations the examiner genuinely does not know what number the subject picked."
 - No webcam pulse (rPPG) Concealed Information Test was found in PubMed, Europe PMC, arXiv or the web (searched 9 December 2026). Nearest: thermal cameras (Park et al., 2013, *Frontiers in Human Neuroscience*, https://pmc.ncbi.nlm.nih.gov/articles/PMC3590493/ ; Jain, Tan & Li, ICASSP 2012, https://www.lilabs.com/info/pdf/conf/icassp2012.pdf , "equal error rate (EER) of 16.5% in concealed knowledge recognition for 16 subjects") and EEG P300 card demos.
+- Nearest with an ordinary camera: Davoodi et al., 2024, *Scientific Reports* 14:30749, "LieRHRV system for remote lie detection using heart rate variability parameters", https://doi.org/10.1038/s41598-024-80480-5 . Lie detection from heart-rate variability read off facial video, 39 volunteers, 91.7% accuracy reported. It detects lying rather than which item someone recognises, and uses the pulse alone. (Abstract read 22 December 2026.)
 
 ## Muscle reading: the wrist
 
@@ -61,4 +62,4 @@ Every quote and number Wristless's post, video and app use, with where it was re
 
 - `results/summary.json` (`npm run results`): every reading whose player told their card, scored by the answer Wristless saved live before it was told, graded readings (after tag `reading-freeze`) apart from the pilot, erased readings included; plus each signal alone and Lykken's points, rescored. Filled after the pilot.
 - `results/library.json` (`npm run check`): the published readings scored again, and whether each matches what was said live.
-- `results/sdk-notes.md`: the first live SDK run on this laptop, 10 December 2026 (pulse beats counted from the waveform: 70.9 bpm against the SDK's 65 to 78 over the same 20 s).
+- `results/sdk-notes.md`: the first live SDK run on this laptop, 10 December 2026 (pulse beats counted from the waveform: 70.9 bpm over about 20 s, against the SDK's own 60 to 78 in that stretch).

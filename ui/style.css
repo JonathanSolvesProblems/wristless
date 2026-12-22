@@ -376,12 +376,21 @@ button { font: inherit; cursor: pointer; }
 html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-only { display: none !important; }
 .library { grid-area: form; display: grid; gap: 18px; align-content: start; justify-items: start; margin-top: 66px; max-width: 460px; }
 /* the shelf is a register of sittings: a ruled line each, the number in the margin */
+#invite.hidden + .library { grid-column: 1 / -1; }
 .shelf { list-style: none; margin: 0; padding: 0; width: 100%; border-top: 1px solid var(--hair); }
 .shelf li { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; border-bottom: 1px solid var(--hair); }
 .shelf .no { color: var(--muted); font-variant-numeric: tabular-nums; }
 .shelf .plain { justify-self: start; text-align: left; }
 .shelf .when { color: var(--muted); font-size: var(--step--1); white-space: nowrap; }
 .shelf .done { grid-column: 2 / -1; margin: -6px 0 10px; color: var(--muted); font-size: var(--step--1); }
+.kept { margin-top: 4px; }
+.kept .shelf { margin-top: 10px; }
+.kept .shelf li { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 20px; padding: 6px 0; }
+.kept .what { font-size: var(--step--1); font-variant-numeric: tabular-nums; }
+.kept .what i { display: block; font-style: normal; color: var(--muted); }
+.kept .plain { font-size: var(--step--1); }
+.kept .sure { grid-column: 1 / -1; margin: 8px 0 0; font-size: var(--step--1); }
+.kept .answers { display: flex; gap: 20px; }
 .tally { margin: 0; min-height: 1.5em; }
 .tally:empty { display: none; }
 .yourself { margin: 0; color: var(--muted); font-size: var(--step--1); max-width: 46ch; }

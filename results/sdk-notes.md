@@ -17,11 +17,11 @@ Windows 11, ACER HD User Facing webcam (built in), `@smartspectra/node-sdk` 3.5.
 
 What this means for Wristless:
 
-- Asking for the cardio metrics one by one works on 3.5.0: the pulse waveform arrived at 30 samples a second. (Round 1 found the cardio bundle gave nothing, SDK issue #18; individual metric types avoid it.)
-- Beats found in the waveform by `beats()` give 70.9 bpm over the 20 s it ran, against the SDK's own pulse rate of 65 to 78 bpm over the same stretch.
-- One after another the belly trace (42.4 s), the pulse waveform (45.8 s) and the skin proxy (46.8 s) stopped, and at 47 s the SDK began to flicker validation code 7 ("Place more of the chest in view"). None of the three came back before the run ended 8 s later. So the traces can go before the warning comes, and the reader watches the traces themselves. (Corrected 22 December: this line used to say all three stopped within a second of the warning, which the table above does not show.) The reader therefore waits for 8 s of clean signal before the first card, holds the next card whenever the waveform or chest trace stops arriving, and voids and repeats a card whose window was cut ("signal lost").
+- Asking for the cardio metrics one by one works on 3.5.0: the pulse waveform arrived at 30 samples a second. (In my round 1 build the cardio bundle gave nothing and I never found out why. SDK issue #18, from the same days, describes model downloads failing on the network side, which one reporter found passed by itself, so this is not evidence against the bundle.)
+- Beats found in the waveform by `beats()` give 70.9 bpm over the 20 s it ran, against the SDK's own pulse rate of 60 to 78 bpm in the part of that stretch it reported (36.6 to 45.1 s).
+- One after another the belly trace (42.4 s), the pulse waveform (45.8 s) and the skin proxy (46.8 s) stopped. The SDK had asked for more of the chest (validation code 7) on and off until 26.0 s, then not again until 47.0 s, after the first two were gone. None of the three came back before the run ended 8 s later. So the traces can go before the warning comes, and the reader watches the traces themselves. (Corrected 22 December: this line used to say all three stopped within a second of the warning, which the table above does not show.) The reader therefore waits for 8 s of clean signal before the first card, holds the next card whenever the waveform or chest trace stops arriving, and voids and repeats a card whose window was cut ("signal lost").
 - Validation code 5 ("too dark") also appeared: lighting matters.
-- The expression model read my resting face as about 94% "angry". Only changes from the player's own baseline are used.
+- The expression model gave my resting face anything from under 10% to 99% "angry" (median 61% over the run, 94% on the first reading). Only changes from the player's own baseline are used.
 - The skin-response proxy moves within about ±0.01 (unitless). Whether it carries anything is for the pilot.
 - Cost: about 2 credits.
 

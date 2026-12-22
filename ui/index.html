@@ -27,17 +27,17 @@
         <picture><source srcset="plates/fig109-dark.webp" media="(prefers-color-scheme: dark)"><img src="plates/fig109.webp" width="1400" height="655" alt="Engraving from 1878: Marey's direct sphygmograph laced to an upturned wrist with three cords, its stylus writing the pulse on a smoked strip."></picture>
         <figcaption>In 1878, writing a pulse on paper meant lacing this to the wrist. I only need to see your face.</figcaption>
       </figure>
-      <div class="patter library-only">
+      <div class="patter library-only" id="invite">
         <h2>Now you read them</h2>
         <p>Every sheet in my library is a real reading. Before it, the player wrote one of these six cards on a scrap of paper, then sat back in front of a laptop's camera and watched the cards pass three times. I named a card from their breath, their heartbeat and their skin.</p>
         <p>I'll write any of their sheets again in front of you, faster than they sat. Call the card before I would have.</p>
       </div>
       <div class="library library-only">
         <ol id="shelf" class="shelf"></ol>
-        <p id="shelf-empty" class="hidden">No one has been read for the library yet.</p>
+        <p id="shelf-empty" class="hidden">My shelf is empty: nobody has shared a reading yet. When someone does, I'll write their sheet again right here, and you can try to name their card before I do.</p>
         <button id="next-sheet" class="action">Read the first sheet</button>
         <p id="tally" class="tally" aria-live="polite"></p>
-        <p class="yourself">To be read yourself, you need a webcam and a free Presage key. The code and the steps are on <a href="https://github.com/JonathanSolvesProblems/wristless">GitHub</a>, and so is every reading here, for anyone who wants to score them again.</p>
+        <p class="yourself">To be read yourself, you need a webcam and a free Presage key. The code and the steps are on <a href="https://github.com/JonathanSolvesProblems/wristless">GitHub</a><span id="score-them">, and so is every reading here, for anyone who wants to score them again</span>.</p>
       </div>
       <div class="patter live-only">
         <h2 id="how-title">Before the cards pass</h2>
@@ -54,6 +54,11 @@
         <button id="start" class="action">I've written my card down</button>
         <p id="intro-msg" class="msg" role="status"></p>
         <button id="erase-stopped" class="plain hidden">Erase what was recorded</button>
+        <div id="kept" class="kept hidden">
+          <button id="kept-open" class="plain" aria-expanded="false" aria-controls="kept-list"></button>
+          <ol id="kept-list" class="shelf hidden"></ol>
+          <p id="kept-msg" class="msg" role="status"></p>
+        </div>
       </div>
     </div>
     <footer class="colophon">
@@ -71,9 +76,9 @@
       <figure class="plate kymo">
         <div class="kymo-frame">
           <picture><source srcset="plates/kymograph-dark.webp" media="(prefers-color-scheme: dark)"><img src="plates/kymograph-ink.webp" width="1240" height="1180" alt=""></picture>
-          <canvas id="drum" role="img" aria-label="Ludwig's kymograph, its brush writing your pulse on the turning drum"></canvas>
+          <canvas id="drum" role="img" aria-label="Ludwig's kymograph, its brush writing your pulse and your breath on the turning drum"></canvas>
         </div>
-        <figcaption>Ludwig's kymograph of 1847, the first recording drum. Its brush is writing your pulse, which rises and falls with your breath.</figcaption>
+        <figcaption>Ludwig's kymograph of 1847, the first recording drum. Its brush is writing your pulse, carried up and down by your breath.</figcaption>
       </figure>
       <div class="glass">
         <div class="oval"><canvas id="preview" width="384" height="216" aria-label="What the camera sees"></canvas></div>

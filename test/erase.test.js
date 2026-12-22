@@ -51,10 +51,12 @@ test('a miss its player erased still counts as a miss, scored with the answer sa
   fs.writeFileSync(path.join(src, `${kept.id}.json`), JSON.stringify(kept));
   fs.writeFileSync(path.join(src, `${gone.id}.json`), JSON.stringify(eraseReading(gone)));
   fs.writeFileSync(path.join(src, `${untold.id}.json`), JSON.stringify(untold));
+  fs.writeFileSync(path.join(src, 'walked-away.json'), JSON.stringify(eraseReading({ ...untold, id: 'walked-away' })));
   execFileSync(process.execPath, [path.join(ROOT, 'tools/score.js'), src, 'erase-test'], { cwd: dir, encoding: 'utf8' });
   const sum = JSON.parse(fs.readFileSync(path.join(dir, 'results', 'erase-test.json'), 'utf8'));
   const all = sum.pilot; // no freeze in these synthetic readings' time
-  assert.equal(all.readings, 2, 'the untold reading is not graded');
+  assert.equal(all.readings, 2, 'the untold readings are not graded');
+  assert.equal(sum.untold, 2, 'but they are counted, erased or not, so walking away hides no miss');
   assert.equal(all.erased, 1);
   assert.equal(all.hits, kept.answer.guess === '7D' ? 1 : 0, 'the erased miss is not a hit');
   assert.equal(all.rescored.readings, 1, 'only the kept reading has signals to score again');
