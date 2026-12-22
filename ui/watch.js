@@ -8,9 +8,11 @@ const $ = (id) => document.getElementById(id);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-const PX_PER_S = 26;      // the drum's one speed, on every screen size (law 3)
+// the drum's one speed, on every screen size (law 3): slow enough that a 1280 screen shows a
+// whole pass of the six cards (84 s), since the table is asked to compare them
+const PX_PER_S = 13;
 const LAG_MS = 1500;      // the right edge trails the clock, so the newest samples have arrived
-const KEEP_MS = 75000;
+const KEEP_MS = 210000;   // more than the widest screen shows
 const SAY = {
   idle: 'No one is being read yet. When someone sits down, their breathing and pulse come up here.',
   settle: "I'm learning their normal first. Keep quiet and stay behind the laptop.",
@@ -199,13 +201,13 @@ function draw() {
   if (state === 'idle') { g.fillStyle = soft; g.font = `400 ${narrow ? 14 : 17}px Besley`; g.textAlign = 'center'; g.fillText('The pens are waiting.', cssW / 2, top + h / 2 - 10); g.textAlign = 'left'; }
 }
 
-// about 30 frames a second while the pens write, twice a second when nothing moves: this page
+// about 20 frames a second while the pens write, twice a second when nothing moves: this page
 // shares the laptop with the SDK
 function loop() {
   frame++;
   draw();
   const still = state === 'idle' || state === 'done';
-  setTimeout(() => requestAnimationFrame(loop), REDUCED ? 1000 : still ? 500 : 33);
+  setTimeout(() => requestAnimationFrame(loop), REDUCED ? 1000 : still ? 500 : 50);
 }
 
 async function init() {

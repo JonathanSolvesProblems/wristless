@@ -186,7 +186,8 @@ figcaption b { color: var(--text); font-weight: 800; }
 .hero-text { grid-area: title; padding-top: 34px; display: grid; gap: 22px; position: relative; z-index: 3; }
 .hero-text h1 { line-height: 0; }
 .wordmark { width: min(100%, 470px); height: auto; }
-.hero-text .lede { max-width: 24ch; font-size: var(--step-2); line-height: 1.25; font-weight: 400; }
+#read-next { margin-top: 18px; }
+.hero-text .lede { max-width: 24ch; text-wrap: balance; font-size: var(--step-2); line-height: 1.25; font-weight: 400; }
 /* the fan sits under the promise and reaches across the gutter onto the plate */
 .fan { --fan-r: 720px; --fan-step: 7.5deg; grid-area: fan; position: relative; z-index: 3; height: 236px; width: calc(100% + 96px); margin: 26px 0 0 40px; }
 /* held cards turn on one pivot below the hand, so each covers the lower index of the last */
@@ -202,6 +203,7 @@ figcaption b { color: var(--text); font-weight: 800; }
 .patter h2 { font-size: var(--step-2); margin-bottom: 4px; }
 .patter p { margin: 0; max-width: 44ch; }
 .form { grid-area: form; display: grid; gap: 18px; align-content: start; margin-top: 66px; max-width: 460px; }
+.form > .plain { justify-self: start; }
 .field { display: grid; gap: 6px; color: var(--muted); font-size: var(--step--1); margin: 0; }
 .camera-one { font-size: var(--step-0); color: var(--text); }
 /* fields are lines in a register: you write on the rule, as a sitter signed the record */
@@ -275,7 +277,7 @@ button { font: inherit; cursor: pointer; }
 @media (prefers-color-scheme: light) { #drum { mix-blend-mode: multiply; } }
 .kymo figcaption { margin-top: 10px; max-width: 60ch; }
 /* the text runs down beside the oval and Stop follows it; spare height falls below, not between */
-.glass { grid-area: glass; display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; gap: 10px 22px; align-items: start; }
+.glass { grid-area: glass; display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: repeat(5, auto) 1fr; gap: 10px 22px; align-items: start; }
 .glass .oval { grid-row: 1 / -1; align-self: start; }
 .glass .stop { padding-top: 2px; }
 .glass-note { margin: 0; color: var(--muted); font-size: var(--step--1); }

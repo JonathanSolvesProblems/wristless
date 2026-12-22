@@ -15,7 +15,7 @@ import { buildSheet } from './src/sheet.js';
 import { startSimulated, parseDrops, parseFail } from './src/simulate.js';
 import { publicView, newLibraryId } from './src/public.js';
 import { eraseReading } from './src/erase.js';
-import { TROUBLE, standing, healthy, lostHeart, lostBreath, holdWords, endsReading } from './src/status.js';
+import { TROUBLE, SDK_DEAD, standing, healthy, lostHeart, lostBreath, holdWords, endsReading, sdkStopped, cannotStart } from './src/status.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
@@ -24,7 +24,7 @@ const PORT = Number(process.env.PORT ?? 4747);
 // tmp/sim-sessions and marked `simulated`.
 // SIM_TRUTH picks the card the simulated player "wrote" (random if unset), SIM_SEED the
 // stream, SIM_DROP signal losses in seconds after start ("120-140,300-310"), SIM_FAIL an SDK
-// error code and when it comes ("4@20": out of credits after 20 s).
+// error code and when it comes ("4@20": out of credits after 20 s; "4@card19": on the 19th card).
 const SIMULATE = process.env.SIMULATE === '1' || process.argv.includes('--simulate');
 // A rehearsal never touches the SDK, so it runs even where Windows blocks the SDK's library.
 const sdk = SIMULATE ? null : await import('./src/sense.js').catch((e) => {
@@ -36,7 +36,7 @@ Without the SDK you can still play the whole game on a made-up player: npm run r
 const sdkVersion = () => sdk?.sdkVersion() ?? 'none (rehearsal)';
 const READINGS = path.join(ROOT, process.env.READINGS_DIR ?? (SIMULATE ? 'tmp/sim-sessions' : 'tmp/sessions'));
 const KEY = process.env.PRESAGE_API_KEY ?? '';
-const UI = path.join(ROOT, process.env.UI_DIR ?? 'ui');
+const UI = path.resolve(ROOT, process.env.UI_DIR ?? 'ui');
 // Design renders only (tools/shots): lets a script push events down the same SSE path.
 const DESIGN = process.env.DESIGN === '1';
 const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0), drops: parseDrops(process.env.SIM_DROP), fail: parseFail(process.env.SIM_FAIL), truth: process.env.SIM_TRUTH || null } : null;
@@ -120,18 +120,38 @@ let simRuns = 0; // simulated readings started since the server started
 function sessionFile(id) { return path.join(READINGS, `${id}.json`); }
 function save(s) {
   fs.mkdirSync(READINGS, { recursive: true });
-  const { handle, timers, nextStep, ...rest } = s; // eslint-disable-line no-unused-vars
+  const { handle, timers, nextStep, closed, stopped, ...rest } = s; // eslint-disable-line no-unused-vars
   fs.writeFileSync(sessionFile(s.id), JSON.stringify(rest));
 }
 
-async function stopSession(reason) {
+// Turns the camera off. With a reason it also ends the reading there. The SDK can take seconds
+// to stop, and in that time the player, a closed page and the SDK itself may all ask again: the
+// first reason stands, everyone waits for the same stop, and the next reading waits for it too.
+function stopSession(reason) {
   const s = session;
-  if (!s) return;
+  if (!s) return Promise.resolve();
   for (const t of s.timers) clearTimeout(t);
   s.timers = [];
-  if (reason) { s.aborted = reason; save(s); } // on disk before the SDK's stop, which can take seconds
-  if (s.handle) { const h = s.handle; s.handle = null; await h.stop().catch(() => {}); }
-  if (reason) { save(s); session = null; stopBroll(s.id); send({ type: 'aborted', reason, id: s.id }); }
+  if (reason && !s.aborted) { s.aborted = reason; save(s); } // on disk before the camera is off
+  s.closed ??= Promise.resolve(s.handle?.stop()).catch(() => {});
+  if (!s.aborted) return s.closed;
+  return s.stopped ??= s.closed.then(() => {
+    save(s);
+    session = null;
+    stopBroll(s.id);
+    send({ type: 'aborted', reason: s.aborted, id: s.id });
+  });
+}
+
+// The signals are gone for good: the SDK's session is over, or a hold never ended. Once every
+// card has been shown in all three passes (only repeats are left, or nothing), what I have is a
+// whole reading, so I answer it. Before that there is nothing fair to answer.
+function sensorLost(s, why) {
+  if (session !== s || s.aborted || s.phase === 'reading-done') return;
+  if (s.phase !== 'reading' || !s.queue.slice(s.k).every((q) => q.retry)) { stopSession(why); return; }
+  const last = s.presentations[s.k - 1];
+  if (Date.now() - last.sentAt < TIMING.stepMs - 1000) last.interrupted = true; // its window was cut short
+  finish(s);
 }
 
 function startReading({ cameraIndex = 0, player = '', simCard = null }) {
@@ -160,7 +180,7 @@ function startReading({ cameraIndex = 0, player = '', simCard = null }) {
   let lastLive = 0, fps = 0, talkSince = null, lastCue = 0;
   const counts = {};
   s.arrival = {}; // when each channel last delivered a sample (wall clock)
-  s.said = null; s.trouble = null; // the SDK's last complaint, and the last one that threatens the traces
+  s.said = null; s.trouble = null; s.heard = 0; // the SDK's last complaint, the last one that threatens the traces, and when it last said anything
   const sensor = SIMULATE
     ? (h) => startSimulated({ truth: simTruth, seed, drops: SIM.drops, fail: SIM.fail, ...h })
     : (h) => sdk.startSensing({ apiKey: KEY, cameraId: cam.id, ...h });
@@ -185,14 +205,19 @@ function startReading({ cameraIndex = 0, player = '', simCard = null }) {
       },
       onValidation: (v) => {
         s.validation.push(v);
-        if (v.code !== 0) { s.said = { code: v.code, hint: v.hint ?? '', at: Date.now() }; if (TROUBLE.has(v.code)) s.trouble = s.said; }
+        s.heard = Date.now();
+        if (v.code !== 0) { s.said = { code: v.code, hint: v.hint ?? '', at: s.heard }; if (TROUBLE.has(v.code)) s.trouble = s.said; }
       },
-      onStatus: (st) => s.status.push({ t: Date.now(), st }),
+      onStatus: (st) => {
+        s.status.push({ t: Date.now(), st });
+        // its session is over; the error that says why may come just before this or just after
+        if (st === SDK_DEAD) s.timers.push(setTimeout(() => sensorLost(s, sdkStopped(s.errors.findLast((e) => Date.now() - e.t < 5000) ?? {})), 500));
+      },
       onError: (e) => {
         s.errors.push({ t: Date.now(), ...e });
         const why = endsReading(e);
         // on the next tick, since the SDK may say so before it has handed me its handle
-        if (why) s.timers.push(setTimeout(() => { if (session === s && s.phase !== 'reading-done') stopSession(why); }, 0));
+        if (why) s.timers.push(setTimeout(() => sensorLost(s, why), 0));
         else send({ type: 'sdkError', ...e });
       },
       onFps: (f) => { fps = f; if (s.fps.length < 2000) s.fps.push([Date.now(), f]); },
@@ -201,7 +226,7 @@ function startReading({ cameraIndex = 0, player = '', simCard = null }) {
     // the camera did not open (another app holding it, a bad index): free the server for the next try
     session = null;
     for (const t of s.timers) clearTimeout(t);
-    throw new Error(endsReading(e) ?? `I couldn't open the camera: ${e.message}. If another app is using it, close that app and try again.`);
+    throw new Error(cannotStart(e));
   }
   if (BROLL) {
     for (const old of [...brolls.keys()]) stopBroll(old); // the last reveal's film ends before this player sits down
@@ -243,7 +268,7 @@ function startReading({ cameraIndex = 0, player = '', simCard = null }) {
   }, 250));
   return s;
 }
-const statusOf = (s) => { const v = standing(s.said, Date.now()); return { code: v?.code ?? 0, hint: v?.hint ?? '' }; };
+const statusOf = (s) => { const v = standing(s.said, Date.now(), s.heard); return { code: v?.code ?? 0, hint: v?.hint ?? '' }; };
 
 // The reading depends on the pulse waveform and the chest trace. The SDK stops both
 // when it loses the chest or the face, and they take a while to come back, so a card
@@ -251,7 +276,7 @@ const statusOf = (s) => { const v = standing(s.said, Date.now()); return { code:
 const SETTLE_CLEAN_MS = 8000;
 const SETTLE_GIVE_UP_MS = 180000;
 const SETTLE_SKIN_MS = 60000;
-const PAGE_GONE_MS = 25000;
+const PAGE_GONE_MS = 20000; // I promise half a minute; a busy laptop can add a few seconds
 const SHOWN_LATE_MS = 1500; // a page that reports a card later than this was not showing it
 // the pulse waveform or the chest trace has really stopped arriving, not a flicker of a warning
 const gone = (s, now = Date.now()) => lostHeart(s.arrival, now) || lostBreath(s.arrival, now);
@@ -330,7 +355,7 @@ function hold(s) {
       send({ type: 'resume' });
       const last = s.presentations[s.k - 1];
       s.timers.push(setTimeout(() => step(s), Math.max(1500, last ? last.sentAt + TIMING.stepMs - now : 0)));
-    } else if (now - started > 90000) stopSession('I lost your signals for more than a minute and a half.');
+    } else if (now - started > 90000) sensorLost(s, 'I lost your signals for more than a minute and a half.');
     else s.timers.push(setTimeout(check, 500));
   };
   s.timers.push(setTimeout(check, 500));

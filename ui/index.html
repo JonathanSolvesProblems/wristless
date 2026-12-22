@@ -20,22 +20,23 @@
     <div class="hero">
       <div class="hero-text">
         <h1 id="intro-title"><picture><source srcset="wordmark-ink.svg" media="(prefers-color-scheme: light)"><img class="wordmark" src="wordmark.svg" alt="Wristless" width="615" height="100"></picture></h1>
-        <p class="lede">Think of a card. I'll find it from your breath and your heartbeat, without touching you.</p>
+        <p id="lede-me" class="lede">Think of a card. I'll find it from your breath and your heartbeat, without touching you.</p>
+        <p id="lede-you" class="lede hidden">Someone hid a card from me. Find it in their breath and their heartbeat before I do.</p>
+        <button id="next-sheet" class="action library-only hidden">Read the first sheet</button>
       </div>
       <div id="intro-cards" class="fan" role="img" aria-label="The six cards: Ace of Spades, Seven of Diamonds, Queen of Hearts, Four of Clubs, Ten of Spades, King of Diamonds"></div>
       <figure class="print hero-print">
         <picture><source srcset="plates/fig109-dark.webp" media="(prefers-color-scheme: dark)"><img src="plates/fig109.webp" width="1400" height="655" alt="Engraving from 1878: Marey's direct sphygmograph laced to an upturned wrist with three cords, its stylus writing the pulse on a smoked strip."></picture>
-        <figcaption>In 1878, writing a pulse on paper meant lacing this to the wrist. I only need to see your face.</figcaption>
+        <figcaption>In 1878, writing a pulse on paper meant lacing this to the wrist. I only need to see your face and the top of your chest.</figcaption>
       </figure>
       <div class="patter library-only" id="invite">
         <h2>Now you read them</h2>
-        <p>Every sheet in my library is a real reading. Before it, the player wrote one of these six cards on a scrap of paper, then sat back in front of a laptop's camera and watched the cards pass three times. I named a card from their breath, their heartbeat and their skin.</p>
+        <p>Every sheet in my library is a real reading. Before it, the player wrote one of these six cards on paper, then sat back in front of a laptop's camera and watched the cards pass three times. I named a card from their breath, their heartbeat and their skin.</p>
         <p>I'll write any of their sheets again in front of you, faster than they sat. Call the card before I would have.</p>
       </div>
       <div class="library library-only">
         <ol id="shelf" class="shelf"></ol>
         <p id="shelf-empty" class="hidden">My shelf is empty: nobody has shared a reading yet. When someone does, I'll write their sheet again right here, and you can try to name their card before I do.</p>
-        <button id="next-sheet" class="action">Read the first sheet</button>
         <p id="tally" class="tally" aria-live="polite"></p>
         <p class="yourself">To be read yourself, you need a webcam and a free Presage key. The code and the steps are on <a href="https://github.com/JonathanSolvesProblems/wristless">GitHub</a><span id="score-them">, and so is every reading here, for anyone who wants to score them again</span>.</p>
       </div>
@@ -86,6 +87,7 @@
         <p id="rates" class="rates" aria-live="off"></p>
         <p class="glass-note">Keep your head in the upper half of the oval, the top of your chest showing below it.</p>
         <p id="hint" class="msg" role="status"></p>
+        <p class="msg sdk-note hidden" role="status"></p>
         <button class="plain stop" data-stop>Stop the reading</button>
       </div>
     </div>
@@ -98,6 +100,7 @@
       <div id="hold" class="hidden" role="alert">
         <div class="oval"><canvas id="hold-preview" width="384" height="216" aria-label="What the camera sees"></canvas></div>
         <p class="hold-line"><span id="hold-what">I lost your heartbeat for a moment.</span> <span id="hold-hint"></span></p>
+        <p class="msg sdk-note hidden"></p>
         <p id="hold-next" class="whisper">The next card waits until I can read you again.</p>
       </div>
       <div class="mount-foot">
@@ -146,6 +149,7 @@
           <figcaption id="tell" class="tell"></figcaption>
         </figure>
         <p id="verdict" aria-live="polite"></p>
+        <button id="read-next" class="action library-only hidden">Read the next sheet</button>
       </div>
     </div>
     <div id="truth-ask">

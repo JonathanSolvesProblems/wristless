@@ -2,7 +2,7 @@
 //
 //   npm run results     tmp/sessions -> results/summary.json (totals), tmp/summary-rows.json
 //   npm run pilot       tmp/sessions -> results/pilot.json (totals), tmp/pilot-rows.json
-//   node tools/score.js <folder> <name> [--simulated]
+//   node tools/score.js <folder> <name> [--simulated]     both in tmp/ if simulated, as <name>-sim
 //
 // The headline is what Wristless said live, saved before the player told their card, so no
 // later change to the code can move it. Readings taken after the git tag reading-freeze are
@@ -18,13 +18,15 @@
 // signals left, so it is not in the rescored numbers.
 //
 // results/ is public, so it gets totals only: nothing there describes one reading, because its
-// player may never have said yes to that. The line per reading stays in tmp/, on this laptop.
+// player may never have said yes to that. The line per reading, planted controls included, stays
+// in tmp/, on this laptop.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { read } from '../src/reader.js';
 import { FEATURE_KEYS } from '../src/features.js';
 import { freezeTime } from '../src/freeze.js';
+import { controlOf } from '../src/erase.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Simulated readings never count unless --simulated is given, and then only simulated ones
@@ -37,7 +39,7 @@ if (!fs.existsSync(dir)) { console.error(`No folder ${dir}`); process.exit(1); }
 const frozenAt = freezeTime(ROOT);
 const localDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-const rows = [], controls = [];
+const rows = [], controlRows = [];
 let untold = 0; // I named a card, and the player never told me theirs
 const names = new Set();
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
@@ -47,17 +49,18 @@ for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
   // nothing to grade, but said out loud: walking away from a miss must not hide it
   if (!s.truth) { untold++; continue; }
   const truth = s.truth.card;
-  const control = /^control\s+(\w+)/i.exec(s.player ?? '')?.[1];
+  const control = controlOf(s);
   if (control) {
     const voids = (s.answer.voids ?? []).map((v) => ({ card: v.card, own: v.card === truth, why: v.why }));
     const own = voids.filter((v) => v.own);
-    controls.push({ control: control.toUpperCase(), date: localDate(s.startedAt), ownCardVoids: own.length, why: [...new Set(own.flatMap((v) => v.why))], otherVoids: voids.length - own.length });
+    controlRows.push({ date: localDate(s.startedAt), simulated: SIMULATED, control, erased: !!s.erased, ownCardVoids: own.length, why: [...new Set(own.flatMap((v) => v.why))], otherVoids: voids.length - own.length });
     continue;
   }
   const order = s.erased ? (s.answer.order ?? []) : (s.answer.ranking ?? []).map((r) => r.card);
   const rankOf = order.indexOf(truth) + 1;
   const row = {
     date: localDate(s.startedAt),
+    simulated: SIMULATED,
     graded: frozenAt ? s.startedAt > frozenAt : false,
     erased: !!s.erased,
     truth,
@@ -103,6 +106,14 @@ function tally(rs) {
   };
 }
 
+// each kind of control, all its readings together: how many, and which passes were set aside
+const sum = (rs, k) => rs.reduce((p, r) => p + r[k], 0);
+const controls = [...new Set(controlRows.map((r) => r.control))].sort().map((control) => {
+  const rs = controlRows.filter((r) => r.control === control);
+  // an erased one keeps no signals, so nothing to say about its passes
+  return { control, readings: rs.length, erased: rs.filter((r) => r.erased).length, ownCardVoids: sum(rs, 'ownCardVoids'), why: [...new Set(rs.flatMap((r) => r.why))].sort(), otherVoids: sum(rs, 'otherVoids') };
+});
+
 const summary = {
   scoredOn: localDate(Date.now()),
   simulated: SIMULATED,
@@ -114,14 +125,15 @@ const summary = {
   controls,
 };
 
-// a simulated summary is a check on the pipeline, not a result, so it stays out of results/
-const outDir = SIMULATED ? 'tmp' : 'results';
+// a simulated summary is a check on the pipeline, not a result: it stays out of results/, and
+// its name says so, or it would take the place of the real readings' lines in tmp/
+const outDir = SIMULATED ? 'tmp' : 'results', base = SIMULATED ? `${name}-sim` : name;
 fs.mkdirSync(outDir, { recursive: true });
-const out = path.join(outDir, `${name}.json`);
+const out = path.join(outDir, `${base}.json`);
 fs.writeFileSync(out, JSON.stringify(summary, null, 1));
 fs.mkdirSync('tmp', { recursive: true });
-const rowsOut = path.join('tmp', `${name}-rows.json`);
-fs.writeFileSync(rowsOut, JSON.stringify(rows, null, 1));
+const rowsOut = path.join('tmp', `${base}-rows.json`);
+fs.writeFileSync(rowsOut, JSON.stringify([...rows, ...controlRows], null, 1));
 
 const line = (label, t) => {
   if (!t.readings) { console.log(`${label}: no readings.`); return; }
@@ -133,5 +145,5 @@ console.log(frozenAt ? `Scoring frozen ${summary.frozenAt} (tag reading-freeze).
 line('Graded', summary.graded);
 line('Pilot', summary.pilot);
 console.log(untold ? `${untold} more where I named a card and the player never told me theirs: not graded.` : 'Every player I named a card for told me theirs.');
-for (const c of controls) console.log(`Control ${c.control}, ${c.date}: ${c.ownCardVoids} passes of their own card set aside (${c.why.join(', ') || 'none'}), ${c.otherVoids} of other cards. Not in the count.`);
+for (const c of controls) console.log(`Control ${c.control}, ${c.readings} reading${c.readings === 1 ? '' : 's'}: ${c.ownCardVoids} passes of their own card set aside (${c.why.join(', ') || 'none'}), ${c.otherVoids} of other cards${c.erased ? `, and ${c.erased} erased` : ''}. Not in the count.`);
 console.log(`${summary.namedPlayers} named players. Wrote ${out} (totals) and ${rowsOut} (one line per reading, stays here).`);

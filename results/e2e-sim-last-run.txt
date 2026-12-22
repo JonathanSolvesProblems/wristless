@@ -1,21 +1,21 @@
 # Last run of npm run e2e (simulated sensor; checks the pipeline, says nothing about real people)
-# 2026-12-22T08:15Z, node v24.22.3
+# 2026-12-22T10:01Z, node v24.22.3
 
 PASS  config says simulated, needs no key  (Simulated sensor)
 PASS  the watchers' chart is served at /watch
-PASS  reading starts  (sim-2026-12-22T08-09-48-598Z)
+PASS  reading starts  (sim-2026-12-22T09-47-01-767Z)
 PASS  a second reading is refused while one runs  (A reading is already running.)
-PASS  answer saved before the card is entered  (saved 2026-12-22T08:15:15.814Z)
+PASS  answer saved before the card is entered  (saved 2026-12-22T09:52:56.713Z)
 PASS  saved file is marked simulated, card not in it
 PASS  three passes shown  (cards per pass 7, 6, 6)
 PASS  every card reported as shown
-PASS  late and repeated reports do not move a card  (shown 33 to 50 ms after sending)
+PASS  late and repeated reports do not move a card  (shown 33 to 129 ms after sending)
 PASS  the reading keeps its own event log for replay  (49 events)
-PASS  settled no sooner than the protocol allows  (35.3 s of settle)
+PASS  settled no sooner than the protocol allows  (35.5 s of settle)
 PASS  the signal loss was caught (hold, or card marked and shown again)  (holds 1, interrupted 1, retries 1, voids 1)
 PASS  the hold says what is missing, then that it is back, before the cards go on  (face > back)
-PASS  sheet built for the reveal, three passes  (tell {"i":3,"series":1,"at":51115,"clock":"0:49","signal":"skinRise","sentence":"When)
-PASS  the watchers' chart got every card and the skin trace  (20 cards, 590 skin lines)
+PASS  sheet built for the reveal, three passes  (tell {"i":16,"series":3,"at":30045,"clock":"3:57","signal":"skinRise","sentence":"Whe)
+PASS  the watchers' chart got every card and the skin trace  (20 cards, 544 skin lines)
 PASS  card entered  ({"hit":true,"topTwo":true,"rankOfTruth":1})
 PASS  card cannot be entered twice  (The card for this reading was already recorded.)
 PASS  truth written after the answer
@@ -29,13 +29,13 @@ Graded: no readings.
 Pilot: named the card live in 1 of 1 readings (chance 0.2), top two 1 (chance 0.3), mean rank of the true card 1 (chance 3.5).
   rescored with today's code (1 with signals): same answer as live in 1; Lykken points named it 1; each signal alone: chestSuppression 1, bellySuppression 1, heartSlowing 1, skinRise 1, blinkHold 0, faceFlicker 0; 1 passes not counted.
 Every player I named a card for told me theirs.
-1 named players. Wrote tmp\sim-e2e.json (totals) and tmp\sim-e2e-rows.json (one line per reading, stays here).
+1 named players. Wrote tmp\sim-e2e-4771-sim.json (totals) and tmp\sim-e2e-4771-sim-rows.json (one line per reading, stays here).
 PASS  a request from another site cannot start the camera  (text/plain 403, other origin 403)
 PASS  erasing keeps a short record: the answer and the card, no signals, no name  ({"erased":true,"guess":"QH","truth":"QH"})
 PASS  the table's chart is told to wipe an erased reading
 PASS  an erased reading cannot be opened again  (This reading was erased.)
 PASS  an erased reading still counts, with the answer said live
-PASS  with the page closed, no card is shown and the camera goes off within half a minute  (off after 27 s, cards 0)
+PASS  with the page closed, no card is shown and the camera goes off within half a minute  (off after 23 s, cards 0)
 PASS  the stopped reading is on the list of kept ones, the erased one is not  (stopped)
 PASS  a kept reading can be erased from the list
 

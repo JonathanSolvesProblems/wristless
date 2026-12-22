@@ -1,6 +1,6 @@
 // End-to-end check of the server path a live reading takes, on the simulated sensor.
 //
-//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--port 4799]
+//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--fail 4@card19] [--port 4799]
 //
 // Starts server.js with SIMULATE=1, opens the event stream as the page does, starts a
 // reading, reports each card as shown (as the page does), waits for the answer, checks the
@@ -19,13 +19,18 @@ const TRUTH = arg('truth', 'QH');
 const SEED = arg('seed', '7');
 const DROP = arg('drop', '70-80');
 const PORT = Number(arg('port', '4799'));
-const DIR = 'tmp/sim-e2e';
+const FAIL = arg('fail', ''); // an SDK error that ends its session, timed to land on the last card
+const NAME = `sim-e2e-${PORT}`; // two runs on two ports can go side by side
+const DIR = `tmp/${NAME}`;
 const base = `http://127.0.0.1:${PORT}`;
 
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 const t0 = Date.now();
 const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s] ${m}`);
+
+// this run's one reading is a pilot before the git tag reading-freeze exists, graded after it
+const counted = (sum) => (sum.graded.readings ? sum.graded : sum.pilot);
 
 function request(method, p, body) {
   return new Promise((res, rej) => {
@@ -42,7 +47,7 @@ function request(method, p, body) {
 fs.rmSync(path.join(ROOT, DIR), { recursive: true, force: true }); // one reading per run, so the summary holds only it
 const server = spawn(process.execPath, ['server.js'], {
   cwd: ROOT,
-  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
+  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, SIM_FAIL: FAIL, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOut = '';
@@ -143,6 +148,10 @@ try {
     const interrupted = before.presentations.filter((p) => p?.interrupted).length;
     check('the signal loss was caught (hold, or card marked and shown again)', holds + interrupted > 0 && (interrupted === 0 || retries > 0), `holds ${holds}, interrupted ${interrupted}, retries ${retries}, voids ${answer.voids.length}`);
   }
+  if (FAIL) {
+    const last = before.presentations.filter(Boolean).at(-1), code = Number(FAIL.split('@')[0]);
+    check('an SDK that dies on the last card costs that card, not the reading', before.errors.some((e) => e.code === code) && !before.aborted && last.interrupted && answer.voids.some((v) => v.i === last.i && v.why.includes('signal lost')), `answered ${((before.answer.savedAt - last.sentAt) / 1000).toFixed(1)} s after the last card`);
+  }
   if (events.some((e) => e.type === 'hold')) {
     const told = events.filter((e) => e.type === 'hold' || e.type === 'advice');
     const last = told.at(-1);
@@ -163,14 +172,14 @@ try {
   check('a rehearsal cannot go into the public library', share.status === 400, share.body.error);
 
   // re-score: the real summary must ignore it, the simulated one must count it
-  execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e-real'], { cwd: ROOT, encoding: 'utf8' });
-  const realSum = JSON.parse(fs.readFileSync(path.join(ROOT, 'results', 'sim-e2e-real.json'), 'utf8'));
+  execFileSync(process.execPath, ['tools/score.js', DIR, `${NAME}-real`], { cwd: ROOT, encoding: 'utf8' });
+  const realSum = JSON.parse(fs.readFileSync(path.join(ROOT, 'results', `${NAME}-real.json`), 'utf8'));
   check('a real summary ignores simulated readings', realSum.graded.readings + realSum.pilot.readings === 0);
-  for (const f of ['results/sim-e2e-real.json', 'tmp/sim-e2e-real-rows.json']) fs.rmSync(path.join(ROOT, f), { force: true });
-  const sim = execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e', '--simulated'], { cwd: ROOT, encoding: 'utf8' });
-  const summary = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e.json'), 'utf8'));
-  const rows = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e-rows.json'), 'utf8')), row = rows[0];
-  check('the published summary holds totals, no line about one reading', summary.pilot.readings === 1 && !('rows' in summary) && !JSON.stringify(summary).includes(TRUTH));
+  for (const f of [`results/${NAME}-real.json`, `tmp/${NAME}-real-rows.json`]) fs.rmSync(path.join(ROOT, f), { force: true });
+  const sim = execFileSync(process.execPath, ['tools/score.js', DIR, NAME, '--simulated'], { cwd: ROOT, encoding: 'utf8' });
+  const summary = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', `${NAME}-sim.json`), 'utf8'));
+  const rows = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', `${NAME}-sim-rows.json`), 'utf8')), row = rows[0];
+  check('the published summary holds totals, no line about one reading', counted(summary).readings === 1 && !('rows' in summary) && !JSON.stringify(summary).includes(TRUTH));
   check('re-scoring gives the same answer as the live one', rows.length === 1 && row.rescored?.sameAsLive, row && `live ${row.live}, re-scored ${row.rescored?.guess}, truth ${row.truth}`);
   console.log(sim.trim());
 
@@ -191,9 +200,8 @@ try {
   check("the table's chart is told to wipe an erased reading", watched.erased === id);
   const gone = await request('GET', `/api/readings/${encodeURIComponent(id)}`);
   check('an erased reading cannot be opened again', gone.status === 400 && /erased/.test(gone.body.error), gone.body.error);
-  execFileSync(process.execPath, ['tools/score.js', DIR, 'sim-e2e', '--simulated'], { cwd: ROOT, encoding: 'utf8' });
-  const afterErase = JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'sim-e2e.json'), 'utf8'));
-  const t = afterErase.pilot;
+  execFileSync(process.execPath, ['tools/score.js', DIR, NAME, '--simulated'], { cwd: ROOT, encoding: 'utf8' });
+  const t = counted(JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', `${NAME}-sim.json`), 'utf8')));
   check('an erased reading still counts, with the answer said live', t.readings === 1 && t.erased === 1 && t.hits === (answer.guess === TRUTH ? 1 : 0));
 
   // a watcher's screen is not the player's page: with only the chart open, no card is shown and

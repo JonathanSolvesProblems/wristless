@@ -52,7 +52,19 @@ test('a miss its player erased still counts as a miss, scored with the answer sa
   fs.writeFileSync(path.join(src, `${gone.id}.json`), JSON.stringify(eraseReading(gone)));
   fs.writeFileSync(path.join(src, `${untold.id}.json`), JSON.stringify(untold));
   fs.writeFileSync(path.join(src, 'walked-away.json'), JSON.stringify(eraseReading({ ...untold, id: 'walked-away' })));
-  execFileSync(process.execPath, [path.join(ROOT, 'tools/score.js'), src, 'erase-test'], { cwd: dir, encoding: 'utf8' });
+  // two planted controls: their voids are published as one total, with nothing about either reading
+  // a third was erased: still a control, not a miss
+  for (const [n, seed] of [[1, 13], [2, 17], [3, 19]]) {
+    const c = reading({ truth: '10S', seed });
+    c.player = 'Control C1'; c.id += `-c${n}`;
+    c.answer = { ...c.answer, voids: [{ i: 3, card: '10S', why: ['talking'] }, { i: 9, card: 'AS', why: ['looked away'] }] };
+    fs.writeFileSync(path.join(src, `${c.id}.json`), JSON.stringify(n === 3 ? eraseReading(c) : c));
+  }
+  // made-up readings in the same folder, scored under the same name, stay out of the real files
+  fs.writeFileSync(path.join(src, 'sim-1.json'), JSON.stringify({ ...reading({ truth: 'QH', seed: 21 }), id: 'sim-1', simulated: { seed: 21, drops: [] } }));
+  const score = (...more) => execFileSync(process.execPath, [path.join(ROOT, 'tools/score.js'), src, 'erase-test', ...more], { cwd: dir, encoding: 'utf8' });
+  score();
+  score('--simulated');
   const sum = JSON.parse(fs.readFileSync(path.join(dir, 'results', 'erase-test.json'), 'utf8'));
   const all = sum.pilot; // no freeze in these synthetic readings' time
   assert.equal(all.readings, 2, 'the untold readings are not graded');
@@ -61,11 +73,18 @@ test('a miss its player erased still counts as a miss, scored with the answer sa
   assert.equal(all.hits, kept.answer.guess === '7D' ? 1 : 0, 'the erased miss is not a hit');
   assert.equal(all.rescored.readings, 1, 'only the kept reading has signals to score again');
   const text = fs.readFileSync(path.join(dir, 'results', 'erase-test.json'), 'utf8');
+  assert.deepEqual(sum.controls, [{ control: 'C1', readings: 3, erased: 1, ownCardVoids: 2, why: ['talking'], otherVoids: 2 }]);
   assert.ok(!text.includes('Ana'), 'no names in the results file');
   assert.ok(!text.includes(kept.id) && !text.includes(String(kept.startedAt)), 'no reading ids or start times');
   // results/ is public, and nobody said yes to a line about their reading there
-  assert.ok(!('rows' in sum) && !text.includes(kept.truth.card) && !text.includes(gone.truth.card), 'totals only: no card anyone wrote');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'erase-test-rows.json'), 'utf8')).length, 2, 'the line per reading stays in tmp/');
+  assert.ok(!('rows' in sum) && !text.includes(kept.truth.card) && !text.includes(gone.truth.card) && !text.includes('10S'), 'totals only: no card anyone wrote');
+  const sat = new Date(kept.startedAt); // the synthetic readings are years old, so their month is theirs alone
+  assert.ok(!text.includes(`${sat.getFullYear()}-${String(sat.getMonth() + 1).padStart(2, '0')}`), 'and no day anyone sat');
+  const lines = (name) => JSON.parse(fs.readFileSync(path.join(dir, 'tmp', name), 'utf8'));
+  assert.equal(lines('erase-test-rows.json').filter((r) => !r.control).length, 2, 'the line per reading stays in tmp/');
+  assert.equal(lines('erase-test-rows.json').filter((r) => r.control === 'C1').length, 3);
+  assert.ok(lines('erase-test-rows.json').every((r) => !r.simulated), 'scoring a rehearsal leaves the real lines alone');
+  assert.deepEqual(lines('erase-test-sim-rows.json').map((r) => r.simulated), [true]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

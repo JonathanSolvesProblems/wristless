@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdWords, healthy, endsReading, SAID_MS } from '../src/status.js';
+import { holdWords, healthy, standing, endsReading, sdkStopped, cannotStart, SAID_MS } from '../src/status.js';
 
 const now = 1_000_000;
 const flowing = { ap: now - 100, chest: now - 100 };
@@ -33,10 +33,31 @@ test('a warning that flickers with every frame stands until it has been quiet fo
   assert.equal(healthy({ arrival: flowing, trouble: { ...blip, at: now - SAID_MS - 1 } }, now), true);
 });
 
+test('a complaint stands for as long as the SDK says nothing after it', () => {
+  const face = said(1, 'No face found.', SAID_MS + 500);
+  assert.equal(standing(face, now, now), null, 'it has gone on reporting, without the complaint');
+  assert.equal(standing(face, now, face.at), face, 'it has said nothing since');
+  // both traces still inside their three seconds, the SDK silent since "no face": not "I have you again"
+  assert.equal(holdWords({ arrival: flowing, trouble: face, said: face, heard: face.at }, now).lost, 'face');
+  assert.equal(holdWords({ arrival: flowing, trouble: face, said: face, heard: now }, now).lost, 'back');
+});
+
+test('whatever the SDK gave as its reason, the player is told something they can act on', () => {
+  assert.match(sdkStopped({ code: 4 }), /credits/);
+  assert.match(sdkStopped({ code: 5, retryable: true }), /internet/, 'its session is over, so there is no retry to wait for');
+  assert.match(sdkStopped({ code: 3, message: 'Bad model.' }), /stopped working \(Bad model\)\. Try again/);
+  assert.match(sdkStopped({}), /stopped working\. Try again/);
+  // a camera that never opened is not one that stopped
+  assert.match(cannotStart({ code: 7, message: 'Device is busy.' }), /couldn't open the camera: Device is busy\. If/);
+  assert.match(cannotStart({ code: 2, message: 'x' }), /key/);
+  assert.match(cannotStart({ code: 6, message: 'x', retryable: true }), /couldn't reach Presage/);
+});
+
 test('an SDK error that ends the session ends the reading, in words the player can act on', () => {
   assert.match(endsReading({ code: 2 }), /key/);
   assert.match(endsReading({ code: 4 }), /credits/);
   assert.match(endsReading({ code: 5, retryable: false }), /internet/);
+  assert.match(endsReading({ code: 8, message: 'Pipeline failed.' }), /stopped working \(Pipeline failed\)/);
   assert.equal(endsReading({ code: 5, retryable: true }), null);
   assert.equal(endsReading({ code: 11, retryable: false }), null, 'a gap in the timestamps is not the end');
 });

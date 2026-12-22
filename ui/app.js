@@ -281,6 +281,7 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth, blank = false }) {
 function paintSheet({ animate, canvas = $('sheet'), state = sheetState }) {
   if (!state) return;
   const cssW = canvas.clientWidth || canvas.parentElement.clientWidth;
+  if (!cssW) return; // off the screen
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const flat = drawSheetFlat(cssW, dpr, state);
   canvas.style.height = `${flat.cssH}px`;
@@ -419,6 +420,7 @@ function paintMoment({ animate }) {
   canvas.classList.toggle('hidden', !ok);
   if (!ok) return;
   const cssW = canvas.clientWidth || fig.clientWidth;
+  if (!cssW) return; // the reveal is off the screen: erased, or another reading opened
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const m = drawMoment(cssW, dpr, sheetState);
   canvas.style.height = `${m.cssH}px`;
@@ -499,6 +501,7 @@ function showErase(state, kept) {
 async function eraseThis() {
   try {
     const kept = await post('/api/erase', { id: readingId });
+    sheetState = null; // nothing left to draw, whatever was about to
     for (const el of [document.querySelector('#answer .evidence'), $('moment-fig'), document.querySelector('#answer .how'), $('share'), $('truth-ask')]) el.classList.add('hidden');
     $('tell').textContent = '';
     document.querySelectorAll('.on-sheet').forEach((el) => el.remove()); // the sheet it points at is gone
@@ -613,7 +616,12 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   }));
   show('answer');
   requestAnimationFrame(() => { paintMoment({ animate: true }); armSheet(); });
-  if (LIBRARY) $('bycard').textContent = mindLine(went);
+  if (LIBRARY) {
+    $('bycard').textContent = mindLine(went);
+    const g = guesses(), next = shelf.find((r) => !g[r.id]);
+    $('read-next').classList.toggle('hidden', !next);
+    $('read-next').onclick = next ? () => openGuess(next.id, { step: true }) : null;
+  }
   if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth, visitor);
 }
 
@@ -735,17 +743,28 @@ function pen(key, ok) {
   const wait = Object.keys(names).filter((k) => !pens[k]).map((k) => names[k]);
   setPens(`I can see you.${have.length ? ` I have ${andList(have)}.` : ''}${wait.length ? ` Still waiting for ${andList(wait)}.` : ''}`);
 }
+// the SDK's codes that mean it has found a face. "No face" (1) means it has not; the others
+// (too dark, too bright, camera tuning, too few frames) do not say, so what I knew stands.
+const SEES_YOU = new Set([0, 2, 3, 7, 12, 13, 14, 15, 16, 17]);
+// a problem the SDK reports and gets over: said on its own line for a while, whatever the
+// framing advice beside it does
+let noteTimer = 0;
+function sdkNote(text) {
+  for (const el of document.querySelectorAll('.sdk-note')) { el.textContent = text; el.classList.toggle('hidden', !text); }
+  clearTimeout(noteTimer);
+  if (text) noteTimer = setTimeout(() => sdkNote(''), 10000);
+}
 function setPens(text) { if ($('pens').textContent !== text) $('pens').textContent = text; }
 
 function onEvent(ev) {
   switch (ev.type) {
-    case 'settle': show('settle'); for (const k of Object.keys(pens)) pens[k] = false; pen('face', false); break;
+    case 'settle': show('settle'); sdkNote(''); for (const k of Object.keys(pens)) pens[k] = false; pen('face', false); break;
     case 'frame': drawFrame($('reading').classList.contains('active') ? $('hold-preview') : $('preview'), ev); break;
     case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('still').style.visibility = 'hidden'; holdSay(ev); if (!$('reading').classList.contains('active')) show('reading'); break;
     case 'advice': holdSay(ev); break;
     case 'resume': $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = ''; break;
     case 'progress': setProgress(ev.of, $('progress').querySelectorAll('.done').length, ev.series); break;
-    case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); pen('face', ev.code !== 1); break; // 1: no face found; the other complaints still see you
+    case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); pen('face', ev.code === 1 ? false : SEES_YOU.has(ev.code) || pens.face); break;
     case 'live':
       pens.heart = (ev.ap?.length ?? 0) > 10;
       pens.breath = (ev.chest?.length ?? 0) > 10;
@@ -782,8 +801,8 @@ function onEvent(ev) {
       break;
     }
     case 'answer': renderAnswer({ ...ev, truth: null }); break;
-    case 'aborted': $('intro-msg').textContent = ({ 'stopped by player': 'You stopped the reading.', 'server stopped': 'I was shut down before the reading ended.', 'page closed': 'The page was closed, so I turned the camera off and stopped.' })[ev.reason] ?? `I stopped the reading. ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); $('consent').checked = false; show('intro'); $('intro-msg').scrollIntoView({ block: 'center' }); break;
-    case 'sdkError': $('hint').textContent = $('hold-hint').textContent = `The camera reader reported a problem (error ${ev.code}): ${ev.message}`; break;
+    case 'aborted': $('intro-msg').textContent = ({ 'stopped by player': 'You stopped the reading.', 'server stopped': 'I was shut down before the reading ended.', 'page closed': 'The page was closed, so I turned the camera off and stopped.' })[ev.reason] ?? `I stopped the reading. ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); $('consent').checked = false; show('intro'); showKept(); $('intro-msg').scrollIntoView({ block: 'center' }); break;
+    case 'sdkError': sdkNote(`The camera reader reported a problem (error ${ev.code}): ${ev.message}`); break;
     default: break;
   }
 }
@@ -853,6 +872,8 @@ function showShelf() {
   $('next-sheet').classList.toggle('hidden', !shelf.length);
   $('next-sheet').textContent = !done.length ? 'Read the first sheet' : done.length < shelf.length ? 'Read the next sheet' : 'Look at the first sheet again';
   $('next-sheet').onclick = () => next && openGuess(next.id, { step: true });
+  $('lede-me').classList.toggle('hidden', shelf.length > 0); // an empty shelf has nothing to find yet
+  $('lede-you').classList.toggle('hidden', !shelf.length);
   const you = done.filter((r) => g[r.id].you === g[r.id].truth).length, me = done.filter((r) => g[r.id].me === g[r.id].truth).length;
   const first = done.filter((r) => quicker(g[r.id])).length;
   $('tally').textContent = done.length ? `So far you named ${you} of ${done.length}. I named ${me} of ${done.length}.${first ? ` You got there first ${first === 1 ? 'once' : first === 2 ? 'twice' : `${first} times`}.` : ''}` : '';
