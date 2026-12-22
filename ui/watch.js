@@ -16,7 +16,7 @@ const SAY = {
   settle: "I'm learning their normal first. Keep quiet and stay behind the laptop.",
   warm: "The first card is a warm-up. It doesn't count.",
   hold: 'I lost them for a moment, so the cards wait.',
-  talk: "They're talking. That card won't count.",
+  talk: "They're talking. If they keep it up, that card won't count.",
   answer: "I've named their card. Look at their screen.",
   stopped: 'The reading stopped.',
   erased: 'That reading was erased, and its chart with it.',

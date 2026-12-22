@@ -11,6 +11,9 @@
 // The current code also scores each reading again, for what each signal alone would have
 // named (the ablation) and Lykken's points. Those numbers are labelled "rescored".
 //
+// A planted control (results/controls.md), started under the name "control C1" and so on, is
+// declared before the first card and reported apart: its guess is never in the count.
+//
 // A reading its player erased (src/erase.js) counts with the answer it saved live; it has no
 // signals left, so it is not in the rescored numbers. Nothing that names or dates a player to
 // the minute goes in the file: no reading ids (they are start times), no names, no pulse.
@@ -32,13 +35,19 @@ if (!fs.existsSync(dir)) { console.error(`No folder ${dir}`); process.exit(1); }
 const frozenAt = freezeTime(ROOT);
 const localDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-const rows = [];
+const rows = [], controls = [];
 const names = new Set();
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
   const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
   if (!!s.simulated !== SIMULATED) continue;
   if (!s.truth || !s.answer) continue; // no card told: nothing to grade
   const truth = s.truth.card;
+  const control = /^control\s+(\w+)/i.exec(s.player ?? '')?.[1];
+  if (control) {
+    const voids = (s.answer.voids ?? []).map((v) => ({ card: v.card, own: v.card === truth, why: v.why }));
+    controls.push({ control: control.toUpperCase(), date: localDate(s.startedAt), ownCardVoids: voids.filter((v) => v.own), otherVoids: voids.filter((v) => !v.own) });
+    continue;
+  }
   const order = s.erased ? (s.answer.order ?? []) : (s.answer.ranking ?? []).map((r) => r.card);
   const rankOf = order.indexOf(truth) + 1;
   const row = {
@@ -95,6 +104,7 @@ const summary = {
   namedPlayers: names.size, // distinct first names given; readings without a name are not counted here
   graded: tally(rows.filter((r) => r.graded)),
   pilot: tally(rows.filter((r) => !r.graded)),
+  controls,
   rows,
 };
 
@@ -113,4 +123,5 @@ const line = (label, t) => {
 console.log(frozenAt ? `Scoring frozen ${summary.frozenAt} (tag reading-freeze).` : 'No reading-freeze tag yet: every reading is pilot.');
 line('Graded', summary.graded);
 line('Pilot', summary.pilot);
+for (const c of controls) console.log(`Control ${c.control}, ${c.date}: ${c.ownCardVoids.length} passes of their own card set aside (${c.ownCardVoids.flatMap((v) => v.why).join(', ') || 'none'}), ${c.otherVoids.length} of other cards. Not in the count.`);
 console.log(`${summary.namedPlayers} named players. Wrote ${out}`);

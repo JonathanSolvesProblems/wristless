@@ -18,10 +18,12 @@ The void rules being tested (`src/features.js`, `presentationFeatures`), as comm
 
 A control reading counts as passed when every expected void is reported with the right reason and no other card's pass is voided by more than one rule break of the player's.
 
-A planted reading's guess is not counted in the headline; it is reported here only.
+A planted reading's guess is not counted in the headline; it is reported here only. To keep it apart, type `control C1` (or C2 and so on) as the first name before pressing start: `npm run results` lists it separately and leaves it out of the count.
 
 Rule change for C5, 10 December 2026, still before any live reading. Head samples now also carry the eye opening from the face mesh (`eyeOpen` in `src/sense.js`) and, when the mesh has iris points, the iris position. A pass is also void, reason "looked away", when the lids sit below 0.7 of the player's own median opening, in runs of 600 ms or more, for over 40% of the time the card is up (`EYES_DOWN` in `src/features.js`). Under this rule C5 is expected to pass. The three numbers are provisional and get re-checked on the pilot readings before the `reading-freeze` tag. Any change is written here.
 
 ## Results
 
-(added after the run, with the reading file name)
+None run on a person yet (22 December 2026). The same rules are tested on simulated readings in `test/reader.test.js`: talking (C1), a glance down with the eyes only (C5), and ordinary blinking that must void nothing (C4).
+
+(added after each run, with its date)

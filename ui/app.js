@@ -186,7 +186,8 @@ function sheetLayout(cssW) {
   return { narrow, L: narrow ? 18 : 30, R: 6, label: narrow ? 18 : 20, strip: narrow ? 70 : 96, gap: narrow ? 10 : 14, axis: 22, font: narrow ? 11 : 12 };
 }
 
-function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
+// blank: the paper with its rules and seconds, before a card comes up or a pen touches it
+function drawSheetFlat(cssW, dpr, { sheet, guess, truth, blank = false }) {
   const lay = sheetLayout(cssW);
   const passes = sheet.passes;
   const cssH = passes.length * (lay.label + lay.strip + lay.gap) + lay.axis;
@@ -219,6 +220,7 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth }) {
     // each strip is cut where its pass ended, so a shorter pass is a shorter strip, not missing ink
     const end = Math.round(xOf(p.dur));
     g.fillStyle = faint; g.fillRect(lay.L, top, end - lay.L, 1); g.fillRect(lay.L, bot, end - lay.L, 1); g.fillRect(end, top, 1, hgt + 1);
+    if (blank) return;
     // the tell: the breath window of that presentation, shaded and underlined in brass
     if (tell && tell.series === p.series) {
       const a = xOf(tell.at), b = Math.min(xOf(tell.at + 13000), xOf(p.dur));
@@ -499,6 +501,7 @@ async function eraseThis() {
     const kept = await post('/api/erase', { id: readingId });
     for (const el of [document.querySelector('#answer .evidence'), $('moment-fig'), document.querySelector('#answer .how'), $('share'), $('truth-ask')]) el.classList.add('hidden');
     $('tell').textContent = '';
+    document.querySelectorAll('.on-sheet').forEach((el) => el.remove()); // the sheet it points at is gone
     showErase('done', kept);
     $('again').focus({ preventScroll: true });
   } catch (e) { $('erase-done').textContent = e.message; $('erase-done').classList.remove('hidden'); }
@@ -513,7 +516,7 @@ async function eraseStopped() {
 }
 
 // ---------- the reveal ----------
-function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, visitor }) {
+function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, went, visitor }) {
   readingId = id;
   readingSim = !!(simulated ?? config.simulated);
   readingPlayer = (player ?? (LIBRARY ? '' : $('player').value) ?? '').trim();
@@ -566,13 +569,14 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   for (const [k, v] of Object.entries(bySignal ?? {})) if (v) named.set(v, [...(named.get(v) ?? []), (SIGNAL_NAMES[k] ?? k).toLowerCase()]);
   const clauses = [...named].map(([cardId, sigs], i) => `${andList(sigs)}${i ? '' : ' would have named'} the ${byId(cardId).name}`);
   if (clauses.length > 1) clauses[clauses.length - 1] = `and ${clauses[clauses.length - 1]}`;
-  $('bysignal').textContent = clauses.length ? `Read alone, ${clauses.join(clauses.length > 2 ? '; ' : ', ')}.` : '';
+  $('bysignal').textContent = clauses.length ? third(`Read alone, ${clauses.join(clauses.length > 2 ? '; ' : ', ')}.`) : '';
   const seriesOf = (i) => sheet?.passes?.find((p) => p.marks.some((m) => m.i === i))?.series;
   $('voids').replaceChildren(...(voids ?? []).map((v) => {
     const li = document.createElement('li'); li.textContent = `Pass ${seriesOf(v.i) ?? '?'}, ${byId(v.card).name}: not counted (${v.why.join(', ')}).`; return li;
   }));
   show('answer');
   requestAnimationFrame(() => { paintMoment({ animate: true }); armSheet(); });
+  if (LIBRARY) $('bycard').textContent = mindLine(went);
   if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth, visitor);
 }
 
@@ -584,7 +588,8 @@ function tellLine(tell, missed) {
   return third(missed ? `What fooled me: at ${tell.clock}, ${said}` : `At ${tell.clock}, ${said}`);
 }
 
-// visitor: on the library page, the card the person at home named before I showed mine
+// visitor: on the library page, what the person at home did before I showed mine:
+// { you: the card they called, at: after how many cards, sure: how many I would have needed, of }
 function verdict(r, card, visitor = null) {
   const v = $('verdict'); v.replaceChildren();
   const s = document.createElement('span'); s.className = 'sub';
@@ -594,9 +599,11 @@ function verdict(r, card, visitor = null) {
     s.textContent = `${who} wrote the ${byId(card).name}.`;
   } else {
     v.append('I missed');
-    s.textContent = `${who} wrote the ${byId(card).name}${r.rankOfTruth ? `, my ${ORD[r.rankOfTruth] ?? r.rankOfTruth} guess of six` : ''}. Its moments are marked in black on the sheet.`;
+    s.textContent = `${who} wrote the ${byId(card).name}${r.rankOfTruth ? `, my ${ORD[r.rankOfTruth] ?? r.rankOfTruth} guess of six` : ''}.`;
+    const where = document.createElement('span'); where.className = 'on-sheet'; where.textContent = ' Its moments are underlined on the sheet.';
+    s.append(where);
   }
-  if (visitor) s.textContent += visitor === card ? (r.hit ? ' You named it too.' : ' You named it, so you read them better than I did.') : ` You named the ${byId(visitor).name}.`;
+  if (visitor) s.append(` ${raceResult(r.hit, card, visitor)}`);
   v.append(s);
 }
 
@@ -729,7 +736,7 @@ function onEvent(ev) {
       break;
     }
     case 'answer': renderAnswer({ ...ev, truth: null }); break;
-    case 'aborted': $('intro-msg').textContent = `Stopped: ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); show('intro'); break;
+    case 'aborted': $('intro-msg').textContent = ({ 'stopped by player': 'You stopped the reading.', 'server stopped': 'I was shut down before the reading ended.' })[ev.reason] ?? `I stopped the reading. ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); $('consent').checked = false; show('intro'); $('intro-msg').scrollIntoView({ block: 'center' }); break;
     case 'sdkError': $('hint').textContent = $('hold-hint').textContent = `The camera reader stopped (error ${ev.code}): ${ev.message}`; break;
     default: break;
   }
@@ -787,7 +794,7 @@ function showShelf() {
     const mine = g[r.id];
     if (mine) {
       const d = document.createElement('p'); d.className = 'done';
-      d.textContent = `${mine.you === mine.truth ? 'You named it' : 'You missed'}. ${mine.me === mine.truth ? (mine.you === mine.truth ? 'So did I.' : 'I named it.') : (mine.you === mine.truth ? 'I missed.' : 'I missed too.')}`;
+      d.textContent = `${mine.you === mine.truth ? 'You named it' : 'You missed'}. ${mine.me === mine.truth ? (mine.you === mine.truth ? (quicker(mine) ? 'So did I, but you were quicker.' : 'So did I.') : 'I named it.') : (mine.you === mine.truth ? 'I missed.' : 'I missed too.')}`;
       li.append(d);
     }
     return li;
@@ -800,14 +807,15 @@ function showShelf() {
   $('next-sheet').textContent = !done.length ? 'Read the first sheet' : done.length < shelf.length ? 'Read the next sheet' : 'Look at the first sheet again';
   $('next-sheet').onclick = () => next && openGuess(next.id);
   const you = done.filter((r) => g[r.id].you === g[r.id].truth).length, me = done.filter((r) => g[r.id].me === g[r.id].truth).length;
-  $('tally').textContent = done.length ? `So far you named ${you} of ${done.length}. I named ${me} of ${done.length}.` : '';
+  const first = done.filter((r) => quicker(g[r.id])).length;
+  $('tally').textContent = done.length ? `So far you named ${you} of ${done.length}. I named ${me} of ${done.length}.${first ? ` You got there first ${first === 1 ? 'once' : first === 2 ? 'twice' : `${first} times`}.` : ''}` : '';
 }
 
 async function openGuess(id) {
   try { current = await loadReading(id); } catch (e) { $('tally').textContent = e.message; return; }
   // a sheet already guessed opens on the answer: the first guess is the one that counts
   const before = guesses()[id];
-  if (before) { history.replaceState(null, '', `?reading=${encodeURIComponent(id)}`); renderAnswer({ ...current, visitor: before.you }); return; }
+  if (before) { history.replaceState(null, '', `?reading=${encodeURIComponent(id)}`); renderAnswer({ ...current, visitor: before }); return; }
   $('guess-title').textContent = `Which card did ${current.player || 'they'} write?`;
   $('guess-cards').replaceChildren(...config.cards.map((x) => {
     const el = cardEl(x, 'small', 'button');
@@ -816,18 +824,206 @@ async function openGuess(id) {
   }));
   history.replaceState(null, '', `?reading=${encodeURIComponent(id)}`);
   show('guess');
-  // the bare sheet: no card of mine marked, no moment shaded
-  requestAnimationFrame(() => armSheet($('guess-sheet'), { sheet: { ...current.sheet, tell: null }, guess: null, truth: null }));
+  requestAnimationFrame(() => race.open(current));
 }
 
 function guessCard(card) {
+  const early = race.tooEarly(card);
+  if (early) { $('race-say').textContent = early; return; }
   const g = guesses();
-  g[current.id] ??= { you: card, me: current.guess, truth: current.truth };
+  g[current.id] ??= { you: card, me: current.guess, truth: current.truth, ...race.call() };
+  race.stop();
   try { sessionStorage.setItem(GUESSES, JSON.stringify(g)); } catch { /* private window: the tally just resets */ }
-  renderAnswer({ ...current, visitor: g[current.id].you });
+  renderAnswer({ ...current, visitor: g[current.id] });
 }
 
+const cardsN = (n) => `${n} card${n === 1 ? '' : 's'}`;
+// how many cards I would have needed: the first count from which my card never changed again
+function settledAfter(went) {
+  if (!went?.length || !went.at(-1)) return null;
+  let n = went.length;
+  while (n > 1 && went[n - 2] === went.at(-1)) n--;
+  return n;
+}
+const quicker = (g) => g.you === g.truth && g.me === g.truth && g.sure != null && g.at < g.sure;
+
+// who got there first, said once under the verdict
+function raceResult(hit, card, { you, at, sure, of }) {
+  const right = you === card, whole = at != null && at >= of;
+  const mine = sure == null ? '' : `I'd have had it after ${sure}`;
+  if (right && !hit) return `You named it${at == null || whole ? '' : ` after ${cardsN(at)}`}, so you read them better than I did.`;
+  if (!right) return `You named the ${byId(you).name}${at == null || whole ? '' : ` after ${cardsN(at)}`}.${hit && mine ? ` ${mine}.` : ''}`;
+  if (at == null || !mine) return 'You named it too.';
+  if (at < sure) return `You called it after ${cardsN(at)}. I'd have needed ${sure}, so you were quicker than I was.`;
+  if (at === sure) return `You called it after ${cardsN(at)}, the same as I'd have needed.`;
+  return `${whole ? 'You named it too, from the whole sheet.' : `You named it too, after ${cardsN(at)}.`} ${mine}.`;
+}
+
+// how my mind moved, scored again after every card (src/running.js)
+function mindLine(went) {
+  const n = settledAfter(went);
+  if (n == null) return '';
+  const turns = [];
+  went.forEach((c, k) => { if (c && c !== turns.at(-1)?.card) turns.push({ card: c, from: k + 1 }); });
+  const last = `the ${byId(went.at(-1)).name}`;
+  if (turns.length === 1) return `Scored again after every card, I'd have said ${last} from card ${n} of ${went.length}, and never changed my mind.`;
+  if (turns.length === 2) return `Scored again after every card, I'd have said the ${byId(turns[0].card).name} at first, then ${last} from card ${n} of ${went.length} on.`;
+  return `Scored again after every card, I'd have changed my mind ${turns.length - 1 === 2 ? 'twice' : `${turns.length - 1} times`} before settling on ${last} at card ${n} of ${went.length}.`;
+}
+
+// ---------- the race ----------
+// Their sheet writes itself again, eight times faster than they sat, one strip after another
+// at one speed (law 3). A visitor calls the card whenever they dare. Between passes I say
+// whether I'd have had mine by then, never which card and never at the moment itself: that
+// would give it away. With reduced motion nothing moves; the sheet steps one card at a time.
+const RACE_SPEED = 8;
+const race = (() => {
+  let r = null, raf = 0;
+  const canvas = () => $('guess-sheet'), scroll = () => $('race-scroll');
+
+  function open(reading) {
+    stop();
+    const passes = reading.sheet.passes, starts = [];
+    let T = 0;
+    for (const p of passes) { starts.push(T); T += p.dur; }
+    const cards = passes.flatMap((p, k) => p.marks.map((m) => ({ T: starts[k] + m.at, card: m.card, counted: !m.buffer })));
+    r = { passes, starts, end: T, cards, of: cards.filter((c) => c.counted).length, went: reading.went ?? null, sure: settledAfter(reading.went), pos: 0, most: 0, state: 'ready', follow: true, pass: -1, shown: null, art: null, last: 0 };
+    layout();
+    $('race-card').replaceChildren(); $('race-now').classList.add('hidden');
+    $('guess').classList.remove('on');
+    $('race-start').classList.remove('hidden');
+    $('race-start').textContent = REDUCED ? 'Show the first card' : 'Start the drum';
+    buttons(); say();
+    scroll().scrollLeft = 0;
+  }
+  const state = () => ({ sheet: { ...current.sheet, tell: null }, guess: null, truth: null });
+
+  function layout() {
+    if (!r) return;
+    const c = canvas(), cssW = c.clientWidth || c.parentElement.clientWidth, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const ink = drawSheetFlat(cssW, dpr, state()), blank = drawSheetFlat(cssW, dpr, { ...state(), blank: true });
+    c.style.height = `${ink.cssH}px`; c.width = ink.canvas.width; c.height = ink.canvas.height;
+    r.art = { ink: ink.canvas, blank: blank.canvas, cssW, dpr, lay: sheetLayout(cssW), maxDur: Math.max(...r.passes.map((p) => p.dur)) };
+    paint();
+  }
+
+  // everything written so far, and nothing after it
+  function paint() {
+    const { ink, blank, cssW, dpr, lay, maxDur } = r.art, ctx = canvas().getContext('2d');
+    const xOf = (ms) => lay.L + (ms / maxDur) * (cssW - lay.L - lay.R), rowH = lay.label + lay.strip + lay.gap;
+    ctx.drawImage(blank, 0, 0);
+    const slice = (x, y, w, h) => { const [a, b, c, d] = [x, y, w, h].map((v) => Math.round(v * dpr)); if (c > 0 && d > 0) ctx.drawImage(ink, a, b, c, d, a, b, c, d); };
+    r.passes.forEach((p, k) => {
+      const t = r.pos - r.starts[k], y = k * rowH;
+      if (t <= 0) return;
+      if (t >= p.dur) { slice(0, y, cssW, rowH); return; }
+      const x = xOf(t), next = p.marks.find((m) => m.at > t);
+      slice(0, y + lay.label, x, lay.strip + 1);
+      // a card's index is written whole when it comes up
+      if (p.marks[0].at <= t) slice(0, y, next ? Math.min(xOf(next.at) - 1, cssW) : cssW, lay.label);
+      // the pen: one line of ink where the drum is now
+      ctx.fillStyle = cssVar('--rec-ink'); ctx.fillRect(Math.round(x * dpr), Math.round((y + lay.label) * dpr), Math.max(1, Math.round(1.5 * dpr)), Math.round((lay.strip + 1) * dpr));
+      follow(x, k);
+    });
+  }
+  function follow(x, k) {
+    const s = scroll();
+    if (k !== r.pass) { r.pass = k; r.follow = true; }
+    if (r.follow && s.scrollWidth > s.clientWidth + 2) s.scrollLeft = Math.max(0, x - s.clientWidth * 0.72);
+  }
+
+  const seen = () => r.cards.filter((c) => c.counted && c.T <= r.pos).length;
+  function cardUp() {
+    const c = r.pos >= r.end ? null : r.cards.filter((x) => x.T <= r.pos).at(-1) ?? null;
+    if (c === r.shown) return;
+    r.shown = c;
+    $('race-card').replaceChildren(...(c ? [cardEl(byId(c.card), 'small')] : []));
+    $('race-now').classList.toggle('hidden', !c);
+  }
+
+  // what I'd have had by the end of the pass just written: whether, never which
+  function say() {
+    const n = r.passes.length, k = r.starts.findLastIndex((t) => r.pos >= t);
+    let text = '';
+    if (r.state === 'ready') text = 'Nobody has seen a card yet.';
+    else if (r.pos >= r.end) text = 'That was the last card. Which one did they write?';
+    else if (k === 0) text = `Pass 1 of ${n}. The first card is a warm-up.`;
+    else {
+      const by = r.cards.filter((c) => c.counted && c.T < r.starts[k]).length, had = r.went?.[by - 1];
+      text = `Pass ${k + 1} of ${n}. ${!r.went ? 'The same six cards, in a new order.' : r.sure != null && r.sure <= by ? "I'd have had my card by now." : had ? "I'd still have been in two minds." : "I'd have had nothing yet."}`;
+    }
+    if ($('race-say').textContent !== text) $('race-say').textContent = text;
+  }
+  let spoke = -1;
+  function buttons() {
+    const hold = $('race-hold'), over = r.pos >= r.end;
+    hold.classList.toggle('hidden', r.state === 'ready');
+    hold.textContent = over ? 'Write it again' : REDUCED ? 'Next card' : r.state === 'held' ? 'Let it turn' : 'Hold the drum';
+    $('race-all').classList.toggle('hidden', over);
+  }
+  function moved() {
+    r.most = Math.max(r.most, seen());
+    paint(); cardUp();
+    // the line changes at the start of a pass and at the end, not on every frame
+    const now = r.pos >= r.end ? 99 : r.starts.findLastIndex((t) => r.pos >= t);
+    if (now !== spoke) { spoke = now; say(); }
+  }
+
+  function frame(t) {
+    if (!r || r.state !== 'turning') return;
+    r.pos = Math.min(r.end, r.pos + Math.min(100, t - r.last) * RACE_SPEED); r.last = t;
+    moved();
+    if (r.pos >= r.end) { r.state = 'done'; buttons(); return; }
+    raf = requestAnimationFrame(frame);
+  }
+  function turn() {
+    cancelAnimationFrame(raf);
+    r.state = 'turning'; r.last = performance.now(); buttons();
+    raf = requestAnimationFrame(frame);
+  }
+  // reduced motion: to the end of the next card's stretch, all at once
+  function stepOn() {
+    const k = r.cards.findIndex((c) => c.T >= r.pos), next = r.cards[k + 1];
+    r.state = 'turning';
+    r.pos = k < 0 || !next ? r.end : next.T - 1;
+    moved(); // the card just written stays beside the title
+    if (r.pos >= r.end) r.state = 'done';
+    buttons();
+  }
+  function start() {
+    spoke = -1;
+    $('guess').classList.add('on'); // a phone drops the instructions, so the cards fit under the sheet
+    $('race-start').classList.add('hidden');
+    if (r.pos >= r.end) { r.pos = 0; r.pass = -1; r.shown = null; }
+    if (REDUCED) stepOn(); else turn();
+    $('race-hold').focus({ preventScroll: true });
+  }
+  function hold() {
+    if (r.pos >= r.end) start();
+    else if (REDUCED) stepOn();
+    else if (r.state === 'turning') { cancelAnimationFrame(raf); r.state = 'held'; buttons(); }
+    else turn();
+  }
+  function all() {
+    cancelAnimationFrame(raf);
+    $('guess').classList.add('on');
+    $('race-start').classList.add('hidden');
+    r.pos = r.end; r.state = 'done'; moved(); buttons();
+    $('race-hold').focus({ preventScroll: true });
+  }
+  function stop() { cancelAnimationFrame(raf); if (r) r.state = 'off'; r = null; spoke = -1; }
+
+  return {
+    open, stop, start, hold, all, layout,
+    call: () => ({ at: r.most, sure: r.sure, of: r.of }),
+    // a tap before that card has come up is a slip, not a call, so it costs nothing
+    tooEarly: (card) => (!r.most ? (r.state === 'ready' ? 'Start the drum first. Nobody has seen a card yet.' : 'That one was only the warm-up. Wait for the first card that counts.') : !r.cards.some((c) => c.card === card && c.T <= r.pos) && r.most < r.of ? `The ${byId(card).name} hasn't come up yet.` : ''),
+    letGo: () => { if (r) r.follow = false; },
+  };
+})();
+
 function backToShelf() {
+  race.stop();
   history.replaceState(null, '', location.pathname);
   showShelf();
   show('intro');
@@ -843,6 +1039,11 @@ async function initLibrary() {
   $('how-read').textContent = 'How I read them';
   document.querySelectorAll('.how-text p').forEach((p) => { p.textContent = third(p.textContent); });
   document.querySelectorAll('.to-shelf').forEach((b) => { b.onclick = backToShelf; });
+  $('race-start').onclick = race.start;
+  $('race-hold').onclick = race.hold;
+  $('race-all').onclick = race.all;
+  // a hand on the sheet wins over the pen until the next pass
+  for (const ev of ['pointerdown', 'wheel', 'touchstart']) $('race-scroll').addEventListener(ev, race.letGo, { passive: true });
   showShelf();
   const rid = new URLSearchParams(location.search).get('reading');
   if (rid && shelf.some((r) => r.id === rid)) openGuess(rid);
@@ -854,7 +1055,7 @@ function repaintOnResize() {
     clearTimeout(t);
     t = setTimeout(() => {
       if ($('answer').classList.contains('active')) { momentRun++; paintMoment({ animate: false }); sheetSeen?.disconnect(); sheetSeen = null; paintSheet({ animate: false }); }
-      if ($('guess').classList.contains('active') && current) { sheetSeen?.disconnect(); sheetSeen = null; paintSheet({ animate: false, canvas: $('guess-sheet'), state: { sheet: { ...current.sheet, tell: null }, guess: null, truth: null } }); }
+      if ($('guess').classList.contains('active')) race.layout();
     }, 150);
   });
 }
@@ -866,7 +1067,11 @@ async function init() {
   if (config.simulated) rehearsal();
   fan();
   // filming for the demo video (npm run start:broll) catches the camera picture too: say so
-  if (config.filming) $('consent').nextElementSibling.textContent = "I agree to be read, and filmed. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop, and anyone watching may see these signals live on a second screen. This time the screen is also being filmed for a video, camera picture included, and the film is saved on this laptop. The reading's numbers are saved on this laptop too.";
+  if (config.filming) $('consent').nextElementSibling.textContent = "I agree to be read, and filmed. The camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk and which way my head and eyes point, on this laptop, and anyone watching may see these signals live on a second screen. This time the screen is also being filmed for a video, camera picture included, and the film is saved on this laptop. The reading's numbers are saved on this laptop too.";
+  if (config.simAsks) {
+    $('sim-card').append(...config.cards.map((c) => Object.assign(document.createElement('option'), { value: c.id, textContent: `The ${c.name}` })));
+    $('sim-field').classList.remove('hidden');
+  }
   $('camera').replaceChildren(...config.cameras.map((n, i) => Object.assign(document.createElement('option'), { value: i, textContent: n })));
   if (config.cameras.length === 1) {
     $('camera-field').classList.add('hidden');
@@ -885,8 +1090,13 @@ async function init() {
       $('consent').focus();
       return;
     }
+    if (config.simAsks && !$('sim-card').value) {
+      $('intro-msg').textContent = 'Choose the card you wrote from the list, for the made-up player. I still have to find it from the pulse and the breath.';
+      $('sim-card').focus();
+      return;
+    }
     $('start').disabled = true;
-    try { await post('/api/start', { cameraIndex: Number($('camera').value), player: $('player').value }); }
+    try { await post('/api/start', { cameraIndex: Number($('camera').value), player: $('player').value, ...(config.simAsks ? { simCard: $('sim-card').value } : {}) }); }
     catch (e) { $('intro-msg').textContent = e.message; $('start').disabled = false; }
   };
   document.querySelectorAll('[data-stop]').forEach((b) => { b.onclick = () => post('/api/abort').catch(() => {}); });
@@ -899,7 +1109,7 @@ async function init() {
   $('erase-no').onclick = () => { showErase('offer'); $('erase').focus({ preventScroll: true }); };
   $('erase-yes').onclick = eraseThis;
   $('erase-stopped').onclick = eraseStopped;
-  $('again').onclick = () => { stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
+  $('again').onclick = () => { stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; $('sim-card').value = ''; history.replaceState(null, '', location.pathname); show('intro'); };
   // a saved reading, replayed: /?reading=<id>
   // or the last reveal whose card was never told, if this page was refreshed or reopened
   const rid = new URLSearchParams(location.search).get('reading') ?? config.pending;

@@ -4,7 +4,8 @@
 //   node tools/library.js --prune  the same, and remove library entries with no reading left here
 //   node tools/library.js check    re-score every reading in library/ and compare (npm run check)
 //   node tools/library.js fetch    copy the published library (branch `library`) into library/
-//   node tools/library.js publish  push library/ as the branch `library`, then rebuild the page
+//   node tools/library.js publish  export first, so what was taken back or erased is gone, then
+//                                  push library/ as the branch `library` and rebuild the page
 //
 // The published library lives on its own branch, one commit that each publish replaces, never
 // in main's history. A reading its player takes back (or erases) is gone from GitHub at the
@@ -25,6 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { publicView, packSamples, unpackSamples, relativePresentations } from '../src/public.js';
 import { read } from '../src/reader.js';
+import { asItWent, settledAfter } from '../src/running.js';
 import { FEATURE_KEYS } from '../src/features.js';
 import { CARDS, BUFFER, TIMING } from '../src/protocol.js';
 import { freezeTime as freezeAt } from '../src/freeze.js';
@@ -78,6 +80,10 @@ function exportLibrary() {
       live: { guess: s.answer.guess, ranking: s.answer.ranking, margin: s.answer.margin },
       truth: s.truth.card,
     };
+    // for the race on the page: the card I would have said after each one, scored from the very
+    // samples published here, so the check below can say the same
+    const went = wentOf(data);
+    if (went.at(-1) === view.guess) view.went = went;
     noClockTimes(view, `reading ${pid}`); noClockTimes(data, `reading ${pid} data`);
     if (!fs.existsSync(files[0])) added++;
     fs.writeFileSync(files[0], JSON.stringify(view));
@@ -93,6 +99,9 @@ function exportLibrary() {
   writeIndex();
   console.log(`Library: ${added} added, ${removed} taken out, ${listLibrary().length} in all. npm run publish-library puts them on the page.`);
 }
+
+const shownOf = (data) => data.presentations.map((p) => ({ ...p, shownAt: Number.isFinite(p.shownAt) ? p.shownAt : p.sentAt }));
+const wentOf = (data) => asItWent({ samples: unpackSamples(data.samples), presentations: shownOf(data), cards: data.cards }).map((x) => x.guess);
 
 const listLibrary = () => (fs.existsSync(LIB) ? fs.readdirSync(LIB).filter((f) => /^[0-9a-f]{10}\.json$/.test(f)) : []);
 
@@ -112,18 +121,19 @@ function check() {
   for (const f of files) {
     const view = JSON.parse(fs.readFileSync(path.join(LIB, f), 'utf8'));
     const data = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(DATA, f.replace(/\.json$/, '.json.gz')))).toString('utf8'));
-    const pres = data.presentations.map((p) => ({ ...p, shownAt: Number.isFinite(p.shownAt) ? p.shownAt : p.sentAt }));
-    const r = read({ samples: unpackSamples(data.samples), presentations: pres, cards: data.cards });
+    const r = read({ samples: unpackSamples(data.samples), presentations: shownOf(data), cards: data.cards });
     const truth = data.truth, rankOf = view.ranking.findIndex((x) => x.card === truth) + 1;
     const agrees = r.guess === data.live.guess;
-    if (!agrees && data.frozen) failed++;
+    // what the page says about when I'd have had it must come out the same too
+    const wentAgrees = !view.went || JSON.stringify(wentOf(data)) === JSON.stringify(view.went);
+    if ((!agrees || !wentAgrees) && data.frozen) failed++;
     rows.push({
       id: view.id, date: view.date, frozen: data.frozen, truth,
       liveGuess: data.live.guess, hit: data.live.guess === truth, top2: rankOf > 0 && rankOf <= 2, rankOfTruth: rankOf || null,
-      rescored: r.guess, agrees,
+      rescored: r.guess, agrees, settledAfter: view.went ? settledAfter(view.went.map((guess) => ({ guess }))) : null, wentAgrees,
       bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, r.bySignal[k] === truth])),
     });
-    console.log(`${agrees ? 'same' : data.frozen ? 'DIFF' : 'diff'}  ${view.id} ${view.date}  wrote ${truth}, I said ${data.live.guess}${agrees ? '' : `, re-scored now ${r.guess}`}${data.frozen ? '' : '  (pilot, before the freeze)'}`);
+    console.log(`${agrees && wentAgrees ? 'same' : data.frozen ? 'DIFF' : 'diff'}  ${view.id} ${view.date}  wrote ${truth}, I said ${data.live.guess}${agrees ? '' : `, re-scored now ${r.guess}`}${wentAgrees ? '' : ', and the card-by-card scores differ'}${data.frozen ? '' : '  (pilot, before the freeze)'}`);
   }
   const n = rows.length, count = (fn) => rows.filter(fn).length;
   const graded = rows.filter((r) => r.frozen);
@@ -136,10 +146,12 @@ function check() {
     bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, count((r) => r.bySignal[k])])),
     rows,
   };
-  fs.mkdirSync(path.join(ROOT, 'results'), { recursive: true });
-  fs.writeFileSync(path.join(ROOT, 'results', 'library.json'), JSON.stringify(summary, null, 1));
-  console.log(`\n${n} readings in the library (${graded.length} after the freeze). I named the card ${summary.all.hits} of ${n} times (chance ${summary.all.chance.hit.toFixed(1)}), top two ${summary.all.top2} (chance ${summary.all.chance.top2.toFixed(1)}). Re-scoring agrees on ${summary.rescoredAgree} of ${n}. Wrote results/library.json`);
-  if (failed) { console.error(`${failed} graded reading(s) re-score to a different card than I said live.`); process.exit(1); }
+  // a check of some other folder (the tests, a trial) never touches the project's own results
+  const out = path.join(ownFolder ? path.join(ROOT, 'results') : LIB, 'library.json');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify(summary, null, 1));
+  console.log(`\n${n} readings in the library (${graded.length} after the freeze). I named the card ${summary.all.hits} of ${n} times (chance ${summary.all.chance.hit.toFixed(1)}), top two ${summary.all.top2} (chance ${summary.all.chance.top2.toFixed(1)}). Re-scoring agrees on ${summary.rescoredAgree} of ${n}. Wrote ${path.relative(ROOT, out)}`);
+  if (failed) { console.error(`${failed} graded reading(s) re-score differently from what I said live.`); process.exit(1); }
 }
 
 // ---------- the branch the page is built from ----------
@@ -183,7 +195,7 @@ function publishLibrary() {
 const cmd = process.argv[2];
 const ownFolder = !process.env.LIBRARY_DIR;
 if (cmd === 'fetch') fetchLibrary();
-else if (cmd === 'publish') publishLibrary();
+else if (cmd === 'publish') { if (ownFolder && !fs.existsSync(LIB)) fetchLibrary({ quiet: true }); exportLibrary(); publishLibrary(); }
 else if (cmd === 'check') { if (ownFolder && !fs.existsSync(LIB)) fetchLibrary(); check(); }
 else {
   // start from what is published, so an entry made on another laptop is never dropped unseen

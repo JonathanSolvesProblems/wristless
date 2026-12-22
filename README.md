@@ -6,14 +6,14 @@ In the 1870s, stage mentalists found a hidden object by holding a spectator's wr
 
 The method is the Concealed Information Test from psychophysiology: one item you know among items you don't, repeated in a fresh random order, scored by comparing reactions within each pass.
 
-Read the people Wristless read, with no camera and no key: [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/). Each sheet there is a real reading its player chose to share. Name their card, then see what Wristless named.
+Read the people Wristless read, with no camera and no key: [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/). Each sheet there is a real reading its player chose to share. The sheet writes itself again in front of you, eight times faster than they sat, and you call the card before Wristless would have.
 
 Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09), December 2026.
 
 ## Trying it
 
-- **No camera, no key:** the [library](https://jonathansolvesproblems.github.io/wristless/). Pick a sheet, name the card, then see what Wristless said and what the player wrote.
-- **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A simulated sensor makes up the signals, and every screen says so.
+- **No camera, no key:** the [library](https://jonathansolvesproblems.github.io/wristless/). Pick a sheet, start the drum and call the card as soon as you see it. Then see what Wristless said, what the player wrote, and which of you needed fewer cards.
+- **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A made-up player takes your seat: tell it which card you wrote, and its simulated pulse and breath give that card away. Wristless still has to find it from the signals. Every screen says it's a rehearsal.
 - **The real thing:** `npm start` with a Presage key and a webcam, below.
 - **For the people watching:** while a reading runs, http://127.0.0.1:4747/watch shows the player's breathing, pulse waveform and skin response live, every card marked as it comes up. Put it on a second screen behind the laptop: the player sees only the cards.
 - **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop, before any game code was written, is in [`results/sdk-notes.md`](results/sdk-notes.md).
@@ -53,7 +53,7 @@ Check the camera and see which signals arrive, without the game:
 npm run camtest
 ```
 
-Rehearse the whole game with no camera and no key. A simulator makes up the signals, and the page says so on every screen:
+Rehearse the whole game with no camera and no key. The page asks which card you wrote and hands it to a simulated player, never to the reader, and says it's a rehearsal on every screen:
 
 ```bash
 npm run rehearse
@@ -76,6 +76,8 @@ npm run site              # or build the page locally into site/
 The library is published as the branch `library`: one commit holding only `library/`, replaced at every publish, so a reading its player takes back or erases is gone from the branch at the next publish instead of staying in its history. Two limits I can't remove: GitHub can still serve an old commit for a while to anyone who has its exact id, and anyone who downloaded the library before keeps their copy. `library/` is not part of `main`. The page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) is built from that branch by `.github/workflows/pages.yml`.
 
 A library entry whose reading is no longer in `tmp/sessions` is kept, with a warning, because its player can no longer take it back from the reveal; `node tools/library.js --prune` removes such entries.
+
+On the page, a sheet writes itself again one pass after another, and a visitor can call the card at any moment. Wristless answers once, after the last pass, so its side of the race is worked out afterwards: the same scoring runs again after every card, using only what had been recorded by then ([`src/running.js`](src/running.js)). "I'd have had it after 7" means that from the seventh card on, the name it would have given never changed.
 
 Each reading in the library carries its samples, packed, with times counted from the start of the reading. Anyone can score every one of them again with the same code and compare with what Wristless said live, before it knew the card (it fetches the `library` branch first):
 
@@ -103,7 +105,7 @@ npm run e2e
 
 `npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it. Readings after the git tag `reading-freeze` are graded; the ones before it are the pilot. The file holds no names, no reading ids and no times of day.
 
-The planted controls, readings where the player breaks a rule on purpose (talks, looks away, leans out) and Wristless must void those passes, are in [`results/controls.md`](results/controls.md), each expected outcome written down before the run.
+The planted controls, readings where the player breaks a rule on purpose (talks, looks away, leans out) and Wristless must void those passes, are written down in [`results/controls.md`](results/controls.md), each with the outcome I expect. None has been run on a person yet. The same rules are tested on simulated readings in [`test/reader.test.js`](test/reader.test.js).
 
 ## Privacy
 
@@ -119,12 +121,12 @@ The server listens on 127.0.0.1 only and answers only its own page: a request fr
 
 Every quote and number in the app, the post and the video, with where it was read, is in [`post/sources.md`](post/sources.md). The ones the video says out loud:
 
-- J. Randall Brown found hidden objects by holding a spectator's wrist, first on 5 August 1873: [Wikipedia, J. Randall Brown](https://en.wikipedia.org/wiki/J._Randall_Brown), citing Nadis (2005) and Jay (1986).
+- J. Randall Brown found hidden objects by muscle reading, first for a saloon audience on 5 August 1873. In one of his trademark acts he took an audience member by the wrist and walked them around the room: [Wikipedia, J. Randall Brown](https://en.wikipedia.org/wiki/J._Randall_Brown), citing Nadis (2005) and Jay (1986).
 - Carl Ludwig's kymograph, the first recording drum, 1847: Khilnani, Thaddanee & Khilnani, [*Indian Journal of Pharmacology*, 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3847267/); [Wikipedia, Carl Ludwig](https://en.wikipedia.org/wiki/Carl_Ludwig).
 - The Concealed Information Test, 1959: Lykken, *Journal of Applied Psychology*, 43(6), 1959, [doi:10.1037/h0046060](https://doi.org/10.1037/h0046060).
 - It detects recognition, not lies: Meijer et al., "Memory detection with the Concealed Information Test", [*Psychophysiology*, 2014](https://pubmed.ncbi.nlm.nih.gov/24916920/).
 - Ten SmartSpectra metric types in one reading: `READING_METRICS` in [`src/sense.js`](src/sense.js).
-- The SDK computes on the laptop: [SmartSpectra docs](https://smartspectra.presagetech.com/llms.txt), "All metric computation runs on-device inside the SDK".
+- The SDK computes on the laptop: Presage's [SmartSpectra repository](https://github.com/Presage-Security/SmartSpectra/blob/main/.agents/skills/using-smartspectra/SKILL.md), "All metric computation happens on-device, inside the SDK".
 
 ## License
 

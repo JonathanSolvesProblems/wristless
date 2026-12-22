@@ -111,7 +111,7 @@ let simRuns = 0; // simulated readings started since the server started
 function sessionFile(id) { return path.join(READINGS, `${id}.json`); }
 function save(s) {
   fs.mkdirSync(READINGS, { recursive: true });
-  const { handle, timers, ...rest } = s; // eslint-disable-line no-unused-vars
+  const { handle, timers, nextStep, ...rest } = s; // eslint-disable-line no-unused-vars
   fs.writeFileSync(sessionFile(s.id), JSON.stringify(rest));
 }
 
@@ -125,7 +125,7 @@ async function stopSession(reason) {
   if (reason) { save(s); session = null; stopBroll(s.id); send({ type: 'aborted', reason, id: s.id }); }
 }
 
-function startReading({ cameraIndex = 0, player = '' }) {
+function startReading({ cameraIndex = 0, player = '', simCard = null }) {
   if (session) throw new Error('A reading is already running.');
   if (!KEY && !SIMULATE) throw new Error('No PRESAGE_API_KEY in .env');
   const cams = cameras();
@@ -143,7 +143,8 @@ function startReading({ cameraIndex = 0, player = '' }) {
   let simTruth = null;
   if (SIMULATE) {
     s.simulated = { seed, drops: SIM.drops };
-    simTruth = SIM.truth ?? CARDS[Math.floor(Math.random() * CARDS.length)].id;
+    // the page asks which card you wrote, so the made-up player can hide the same one
+    simTruth = SIM.truth ?? CARDS.find((c) => c.id === simCard)?.id ?? CARDS[Math.floor(Math.random() * CARDS.length)].id;
     console.log(`Simulated reading ${id}: the simulated player wrote down ${simTruth}.`);
   }
   session = s;
@@ -211,6 +212,9 @@ function startReading({ cameraIndex = 0, player = '' }) {
   };
   s.timers.push(setTimeout(waitReady, 500));
   send({ type: 'settle', settleMs: TIMING.settleMs });
+  // the sensor may have found the face before the settle screen was up to hear it
+  const said = s.validation.at(-1);
+  if (said) send({ type: 'validation', code: said.code, hint: said.hint });
   return s;
 }
 
@@ -228,10 +232,14 @@ function healthy(s, now = Date.now()) {
     && now - s.lastFaceTrouble > 1500;
 }
 
+// the pulse waveform or the chest trace has really stopped arriving, not a flicker of a warning
+const gone = (s, now = Date.now()) => now - (s.arrival.ap ?? 0) >= 3000 || now - (s.arrival.chest ?? 0) >= 3000;
+
 // The run: cards in schedule order, one every stepMs. Before each card the reader checks
 // the signals. If they are down it holds (and shows the framing preview) until they have
 // been back for 3 s. A card whose window was interrupted by a drop is marked and shown
-// once more at the end of its pass.
+// once more at the end of its pass; its window is already lost, so once it is off the screen
+// the hold starts there and then, and the next card still comes no sooner than stepMs after it.
 function runSchedule(s) {
   s.phase = 'reading';
   s.queue = s.schedule.map((p) => ({ ...p }));
@@ -241,8 +249,12 @@ function runSchedule(s) {
   const watch = setInterval(() => {
     if (session !== s) return clearInterval(watch);
     const cur = s.presentations[s.k - 1];
-    if (!cur || cur.interrupted) return;
+    if (!cur || s.holding) return;
     const age = Date.now() - cur.sentAt;
+    if (cur.interrupted) {
+      if (!cur.unseen && s.k < s.queue.length && age > TIMING.cardMs + 300 && age < TIMING.stepMs - 1000 && gone(s)) { clearTimeout(s.nextStep); hold(s); }
+      return;
+    }
     if (age < TIMING.stepMs - 1000 && !healthy(s)) markInterrupted(s, cur);
     // no page put it on screen (closed, refreshed, in the background): show it again later
     else if (age > SHOWN_LATE_MS + 300 && age < TIMING.stepMs && !Number.isFinite(cur.shownAt)) { cur.unseen = true; markInterrupted(s, cur); }
@@ -272,7 +284,8 @@ function step(s) {
   send({ type: 'card', i, card: p.card, series: p.series, of: s.queue.length });
   s.timers.push(setTimeout(() => send({ type: 'blank', i }), TIMING.cardMs));
   s.k++;
-  s.timers.push(setTimeout(() => step(s), TIMING.stepMs));
+  s.nextStep = setTimeout(() => step(s), TIMING.stepMs);
+  s.timers.push(s.nextStep);
 }
 
 // what the hold says it lost: the page, the face, the heartbeat, the breathing, or both
@@ -298,7 +311,8 @@ function hold(s) {
       s.holds.push({ at: started, ms: now - started });
       s.handle?.preview(false);
       send({ type: 'resume' });
-      s.timers.push(setTimeout(() => step(s), 1500));
+      const last = s.presentations[s.k - 1];
+      s.timers.push(setTimeout(() => step(s), Math.max(1500, last ? last.sentAt + TIMING.stepMs - now : 0)));
     } else if (now - started > 90000) stopSession(players.size ? 'I lost your signals for more than a minute and a half.' : 'The page was closed for more than a minute and a half.');
     else s.timers.push(setTimeout(check, 500));
   };
@@ -442,14 +456,18 @@ const server = http.createServer(async (req, res) => {
       // a page opened mid-reading (refreshed, or a new tab) picks up where the reading is
       const s = session;
       const one = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
-      if (s?.phase === 'settle') one({ type: 'settle', settleMs: TIMING.settleMs });
+      if (s?.phase === 'settle') {
+        one({ type: 'settle', settleMs: TIMING.settleMs });
+        const said = s.validation.at(-1);
+        if (said) one({ type: 'validation', code: said.code, hint: said.hint });
+      }
       else if (s?.phase === 'reading') {
         one({ type: 'reading', of: s.queue.length, series: s.queue.map((q) => q.series), done: s.k });
         if (s.holding) one({ type: 'hold', lost: lostWhat(s), hint: s.lastHint || 'Sit back so I can see your face and the top of your chest.' });
       }
       return;
     }
-    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, filming: BROLL, owner: libraryOwner(), busy: !!session, pending: session ? null : pendingReveal() });
+    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, simAsks: SIMULATE && !SIM.truth, filming: BROLL, owner: libraryOwner(), busy: !!session, pending: session ? null : pendingReveal() });
     if (req.method === 'POST' && url.pathname === '/api/start') { const b = await body(req); const s = startReading(b); return json(res, 200, { id: s.id }); }
     if (req.method === 'POST' && url.pathname === '/api/shown') {
       const b = await body(req);

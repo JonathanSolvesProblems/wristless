@@ -385,15 +385,28 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
 .tally { margin: 0; min-height: 1.5em; }
 .tally:empty { display: none; }
 .yourself { margin: 0; color: var(--muted); font-size: var(--step--1); max-width: 46ch; }
-.guess-head { display: grid; gap: 10px; max-width: 70ch; }
+/* the race: their sheet writes itself again, the card they were looking at beside the title,
+   and the six cards a visitor can call at any moment beside the sheet, all in one view */
+.guess-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 36px; align-items: start; }
+.guess-say { display: grid; gap: 10px; max-width: 62ch; }
 .guess-head h2 { font-size: var(--step-3); }
-.guess-head .lede { color: var(--muted); }
-#guess .evidence { margin-top: 28px; }
-.guess-pick { margin-top: 28px; display: grid; gap: 12px; }
-.guess-pick p { margin: 0; font-size: var(--step-1); }
+.guess-head .lede { color: var(--muted); font-size: 1.25rem; line-height: 1.4; }
+.race-now { display: flex; gap: 16px; align-items: start; }
+.race-now p { margin: 0; padding-top: 6px; color: var(--muted); font-size: var(--step--1); }
+.race-card { width: 88px; aspect-ratio: 5 / 7; }
+.race-card .card.small { --w: 88px; }
+.guess-table { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "sheet pick" "line line"; gap: 14px 32px; margin-top: 24px; align-items: start; }
+#guess .evidence { grid-area: sheet; margin-top: 0; min-width: 0; }
+.sheet-stage { position: relative; min-width: 0; }
+#race-start { position: absolute; top: 46%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
+.guess-pick { grid-area: pick; display: grid; gap: 10px; width: 188px; }
+.guess-pick p { margin: 0; font-size: var(--step--1); line-height: 1.45; color: var(--muted); }
 #guess-cards { flex-wrap: wrap; gap: 12px; }
-#guess-cards .card { --w: 104px; }
-#guess .to-shelf { margin-top: 24px; }
+#guess-cards .card { --w: 88px; }
+.race-line { grid-area: line; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 26px; }
+#race-say { margin: 0; flex: 1 1 24ch; font-size: var(--step-1); line-height: 1.35; }
+#guess .to-shelf { margin-top: 10px; font-size: var(--step--1); color: var(--muted); }
+.bysignal:empty { display: none; }
 .how { margin-top: 72px; }
 .how h2 { font-size: var(--step-2); }
 .how-grid {
@@ -484,6 +497,22 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
   .evidence { margin: 32px -18px 0; padding: 12px 10px 10px; }
   /* a phone reads the sheet at a width where the card marks and traces stay legible, and slides it */
   #sheet, #guess-sheet { width: 760px; max-width: none; }
+  /* the race on a phone: the sheet follows the pen, the six cards in one row right under it */
+  .guess-head { gap: 8px 16px; }
+  .guess-head h2 { font-size: var(--step-2); }
+  .guess-head .lede { font-size: var(--step-0); grid-column: 1 / -1; }
+  .guess-say { display: contents; }
+  .race-now { grid-area: 1 / 2; }
+  .race-now p { display: none; }
+  .race-card { width: 60px; }
+  .race-card .card.small { --w: 60px; }
+  .guess-table { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sheet" "pick" "line"; gap: 14px; margin-top: 16px; }
+  #guess .evidence { margin: 0 -18px; }
+  .guess-pick { width: auto; container-type: inline-size; }
+  #guess.on .lede, #guess.on #guess-ask, #guess.on .key-jk { display: none; }
+  #guess-cards { flex-wrap: nowrap; gap: 8px; }
+  #guess-cards .card { --w: calc((100cqi - 40px) / 6); }
+  #race-say { flex-basis: 100%; font-size: var(--step-0); }
   .swipe { display: inline; }
   .sheet-key { gap: 2px 14px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "print" "order" "notes"; gap: 22px; }

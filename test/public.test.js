@@ -83,6 +83,10 @@ test('export publishes a shared reading with no clock time, and takes it out whe
   const local = new Date(startedAt);
   assert.equal(view.date, `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`);
   assert.equal(view.player, null);
+  // the race: a card for every counted presentation, ending on the answer, and `check` agrees
+  assert.equal(view.went.length, s.presentations.filter((p) => !p.buffer).length);
+  assert.equal(view.went.at(-1), live.guess);
+  assert.match(run('check'), /1 readings in the library/);
   for (const text of [JSON.stringify(view), data, fs.readFileSync(path.join(lib, 'index.json'), 'utf8')]) {
     assert.ok(!text.includes(id), 'the reading id is its start time');
     assert.ok(!text.includes(String(Math.floor(startedAt))), 'no epoch milliseconds');

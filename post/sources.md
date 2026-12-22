@@ -42,7 +42,7 @@ Every quote and number Wristless's post, video and app use, with where it was re
 ## Muscle reading: the wrist
 
 - George M. Beard, "Physiology of Mind-Reading", *Popular Science Monthly*, vol. 10, February 1877 (Wikisource): the operator "firmly applies the back of the hand of the subject ... against his own forehead" and "can detect ... the slightest movement, impulse, tremor, tension, or relaxation." Beard saw J. Randall Brown in New Haven and Danielsonville, Connecticut.
-- J. Randall Brown (1851–1926), Wikipedia, citing Nadis (2005) and Ricky Jay (1986): found hidden objects before a saloon audience on 5 August 1873; his act was to "take hold of one audience member by the wrist." City of the first show UNVERIFIED.
+- J. Randall Brown (1851–1926), Wikipedia, citing Wiley (2012), Nadis (2005) and Jay (1986): "By some accounts" the first to perform a mind-reading act publicly in the United States, in 1873; on 5 August 1873 he found hidden objects before "an informal audience in a saloon", by muscle reading. The wrist belongs to a trademark act of his stage shows, which the article does not date: he would "take hold of one audience member by the wrist and physically lead that person" to what the audience had chosen. City of the first show UNVERIFIED.
 - Washington Irving Bishop (1855–1889), Wikipedia: began as Brown's assistant; Oliver Lodge reported an 1883 Liverpool show where Bishop found a pin an audience member had hidden.
 - Stuart Nolan, "The materiality of thought, or how to read minds for fun and profit", Library of Congress blog, 19 May 2023. https://blogs.loc.gov/kluge/2023/05/the-materiality-of-thought-or-how-to-read-minds-for-fun-and-profit/
 - The pulse as the tell has an old precedent: Plutarch, *Demetrius* 38 (Loeb, 1920, LacusCurtius): "when any one else came in, Antiochus showed no change; but whenever Stratonicé came ... irregular palpitations of the heart."
@@ -55,7 +55,7 @@ Every quote and number Wristless's post, video and app use, with where it was re
 ## The SDK
 
 - SmartSpectra Node.js metrics and data types: https://smartspectra.presagetech.com/docs/nodejs/metrics.md , https://smartspectra.presagetech.com/docs/data-types.md (pulse rate as a 12-second average; arterial pressure trace "uncalibrated, unitless"; breathing upper and lower traces; EDA proxy needs "over 35 seconds"; 478 face landmarks; eight expressions).
-- Telemetry and privacy: https://smartspectra.presagetech.com/docs/telemetry-and-privacy.md ; on-device computation: https://smartspectra.presagetech.com/llms.txt ("All metric computation runs on-device inside the SDK; the backend is only contacted to authenticate the API key and validate the subscription.")
+- Telemetry and privacy: https://smartspectra.presagetech.com/docs/telemetry-and-privacy.md ; on-device computation: https://github.com/Presage-Security/SmartSpectra/blob/main/.agents/skills/using-smartspectra/SKILL.md ("All metric computation happens on-device, inside the SDK; the SDK calls a Presage backend only to authenticate the API key and validate the subscription (gating), never to compute or score metrics remotely.", read 22 December 2026)
 
 ## Measured by Wristless
 

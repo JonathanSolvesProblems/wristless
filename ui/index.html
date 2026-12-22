@@ -30,7 +30,7 @@
       <div class="patter library-only">
         <h2>Now you read them</h2>
         <p>Every sheet in my library is a real reading. Before it, the player wrote one of these six cards on a scrap of paper, then sat back in front of a laptop's camera and watched the cards pass three times. I named a card from their breath, their heartbeat and their skin.</p>
-        <p>Here are the sheets, the same ones I read. Find the card before I tell you mine.</p>
+        <p>I'll write any of their sheets again in front of you, faster than they sat. Call the card before I would have.</p>
       </div>
       <div class="library library-only">
         <ol id="shelf" class="shelf"></ol>
@@ -47,9 +47,10 @@
       </div>
       <div class="form live-only">
         <label class="field">Your first name, for the record (optional) <input id="player" maxlength="40" autocomplete="off"></label>
+        <label class="field hidden" id="sim-field">Rehearsal only: the card you wrote, so the made-up player can hide the same one. I won't look. <select id="sim-card"><option value="">Choose your card</option></select></label>
         <label class="field" id="camera-field">Camera <select id="camera"></select></label>
         <p class="field camera-one hidden" id="camera-one"></p>
-        <label class="consent"><input type="checkbox" id="consent"> <span>I agree to be read. The camera measures my pulse, breathing, a skin-response estimate, blinks and expressions on this laptop. Anyone watching may see these signals live on a second screen. No video is saved or sent. The reading's numbers are saved on this laptop, and I can erase them after.</span></label>
+        <label class="consent"><input type="checkbox" id="consent"> <span>I agree to be read. The camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk and which way my head and eyes point, on this laptop. Anyone watching may see these signals live on a second screen. No video is saved or sent. The reading's numbers are saved on this laptop, and I can erase them after.</span></label>
         <button id="start" class="action">I've written my card down</button>
         <p id="intro-msg" class="msg" role="status"></p>
         <button id="erase-stopped" class="plain hidden">Erase what was recorded</button>
@@ -103,16 +104,29 @@
 
   <section id="guess" class="screen" aria-labelledby="guess-title">
     <header class="guess-head">
-      <h2 id="guess-title">Which card did they write?</h2>
-      <p class="lede">This is the sheet I read: one strip for each pass, every card marked where it came up. Look for the card where the breathing goes quiet, the heart slows or the skin response rises, pass after pass. <span class="swipe">Slide the sheet sideways to read it all.</span></p>
+      <div class="guess-say">
+        <h2 id="guess-title">Which card did they write?</h2>
+        <p class="lede">I'll write their sheet again, eight times faster than they sat. Watch for the card where the breathing goes quiet, the heart slows or the skin response rises. Call it before I would have.</p>
+      </div>
+      <div class="race-now" aria-hidden="true"><p id="race-now" class="hidden">On their screen</p><div id="race-card" class="race-card"></div></div>
     </header>
+    <div class="guess-table">
     <figure class="evidence">
-      <div class="sheet-scroll"><canvas id="guess-sheet" role="img" aria-label="The sheet from the drum: one strip per pass, the player's breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas></div>
+      <div class="sheet-stage">
+        <div class="sheet-scroll" id="race-scroll"><canvas id="guess-sheet" role="img" aria-label="The sheet from the drum: one strip per pass, the player's breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas></div>
+        <button id="race-start" class="action">Start the drum</button>
+      </div>
       <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
     </figure>
     <div class="guess-pick">
-      <p>Your guess. Once you pick, I'll show you mine and the card they wrote.</p>
-      <div id="guess-cards" class="row small"></div>
+      <p id="guess-ask">Your call. One tap and I'll show you mine, and the card they wrote.</p>
+      <div id="guess-cards" class="row small" role="group" aria-labelledby="guess-ask"></div>
+    </div>
+    <div class="race-line">
+      <p id="race-say" role="status"></p>
+      <button id="race-hold" class="plain hidden">Hold the drum</button>
+      <button id="race-all" class="plain">Show me the whole sheet</button>
+    </div>
     </div>
     <button class="plain to-shelf">Back to the library</button>
   </section>
@@ -139,7 +153,7 @@
       </div>
     </div>
     <div id="share" class="share hidden">
-      <p id="share-ask">Would you let a stranger try to read you? Say yes and this reading joins the library on my public page, where anyone can study your sheet and name your card before I show them mine. It carries what I measured, as numbers over time: your pulse waveform and heart rate, your chest and belly breathing, the skin estimate, your blinks, when you talked, your expression scores and which way your head and eyes pointed. With them go when each card came up, my answer and the card you wrote. No video, no picture of your face, and nothing else about you.</p>
+      <p id="share-ask">Would you let a stranger try to read you? Say yes and this reading joins the library on my public page, where anyone can study your sheet and name your card before I show them mine. It carries what I measured, as numbers over time: your pulse waveform and heart rate, your chest and belly breathing, the skin estimate, your blinks, when you talked, your expression scores and which way your head and eyes pointed. With them go the date (not the time), when each card came up, my answer and the card you wrote. No video, no picture of your face, and nothing else about you.</p>
       <label class="consent hidden" id="share-name-row"><input type="checkbox" id="share-name"> <span id="share-name-label"></span></label>
       <button id="share-yes" class="plain">Yes, add my reading to the library</button>
       <p id="share-done" class="hidden" aria-live="polite"><span id="share-said"></span> <button id="share-undo" class="plain">Take it back</button></p>
@@ -165,6 +179,7 @@
         </div>
         <div class="how-notes">
           <p id="bysignal" class="bysignal"></p>
+          <p id="bycard" class="bysignal library-only"></p>
           <ul id="voids" class="voids"></ul>
         </div>
       </div>
