@@ -9,7 +9,7 @@ import { packSamples, unpackSamples, relativePresentations, publicView, newLibra
 import { read } from '../src/reader.js';
 import { synth } from '../tools/synth.js';
 
-test('packed samples come back the same, every field, counted from the start to the microsecond', () => {
+test('packed samples come back the same, every field but the size of the face, counted from the start to the microsecond', () => {
   const t0 = 1797156366650.53;
   const samples = [
     { ch: 'ap', t: t0, v: -0.342751, stable: true, conf: 90 },
@@ -26,7 +26,7 @@ test('packed samples come back the same, every field, counted from the start to 
   assert.deepEqual(back[2], { ch: 'ap', t: 33.271, v: -0.1, stable: false, conf: 88 });
   assert.deepEqual(back[3], { ch: 'blink', t: 40.1, on: true, stable: true });
   assert.deepEqual(back[4].scores, { neutral: 90, happy: 3.5 });
-  assert.deepEqual(back[5], { ch: 'head', t: 42, yaw: 0.51, pitch: 0.45, size: 80, ear: 0.3 });
+  assert.deepEqual(back[5], { ch: 'head', t: 42, yaw: 0.51, pitch: 0.45, ear: 0.3 }); // the eye-corner distance stays on the laptop
   assert.deepEqual(back[6], { ch: 'chest', t: 66.5, v: 0.2 });
   assert.deepEqual(relativePresentations([{ i: 0, sentAt: t0 + 10.25, shownAt: t0 + 43.0007 }], t0), [{ i: 0, sentAt: 10.25, shownAt: 43.001 }]);
 });

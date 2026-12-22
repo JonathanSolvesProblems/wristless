@@ -450,7 +450,7 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
 }
 
 /* ---------- the watchers' chart (/watch): the examiner's view, on a second screen behind the laptop ---------- */
-.watch { max-width: 1180px; margin: 0 auto; padding: 0 40px; }
+.watch { max-width: 1180px; margin: 0 auto; padding: 24px 40px 0; }
 .watch-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px 36px; align-items: end; }
 .watch-mark { margin: 0; line-height: 0; align-self: start; padding-top: 8px; }
 .watch-mark .wordmark { width: 190px; }
@@ -524,7 +524,7 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
   #race-say { flex-basis: 100%; font-size: var(--step-0); }
   .sheet-key { gap: 2px 14px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "print" "order" "notes"; gap: 22px; }
-  .watch { padding: 0 18px; }
+  .watch { padding: 20px 18px 0; }
   .watch-head { grid-template-columns: minmax(0, 1fr) auto; }
   .watch-mark { grid-column: 1 / -1; }
   .watch-mark .wordmark { width: 150px; }

@@ -44,6 +44,8 @@ const roundIn = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object
  * whole microseconds (the SDK stamps frames to the microsecond), stored as differences.
  * Hundredths of a millisecond, and onsets to the whole millisecond, moved a sample across a
  * window edge often enough to change the re-scored card in 2 to 3 of 300 simulated readings.
+ * The head's `size`, the distance between the eye corners in pixels, is left out: the score never
+ * reads it, and a measurement of someone's face has no place on a public page.
  */
 export function packSamples(samples, t0) {
   const ch = {};
@@ -53,7 +55,7 @@ export function packSamples(samples, t0) {
     const T = Math.round((x.t - t0) * 1000);
     c.dt.push(T - (last[x.ch] ?? 0)); last[x.ch] = T;
     for (const [k, v] of Object.entries(x)) {
-      if (k === 'ch' || k === 't' || v === undefined) continue;
+      if (k === 'ch' || k === 't' || (x.ch === 'head' && k === 'size') || v === undefined) continue;
       (c.cols[k] ??= Array(c.n).fill(null)).push(typeof v === 'number' ? round(v) : roundIn(v));
     }
     c.n++;

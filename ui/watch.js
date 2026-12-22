@@ -22,6 +22,7 @@ const SAY = {
   answer: "I've named their card. Look at their screen.",
   stopped: 'The reading stopped.',
   erased: 'That reading was erased, and its chart with it.',
+  off: "I've been switched off, so the pens have stopped. Start me again and this chart comes back by itself.",
 };
 
 let config = null;
@@ -221,6 +222,10 @@ async function init() {
   }
   const es = new EventSource('/api/events?role=watch');
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
+  // the program was closed or crashed: stop the paper and say so, and begin afresh when it is back
+  let timer = 0, gone = false;
+  es.onerror = () => { timer ||= setTimeout(() => { gone = true; if (state !== 'done') { state = 'done'; frozenAt = Date.now(); closeHolds(); } clearTimeout(sayTimer); say(SAY.off); $('watch-card').replaceChildren(); $('watch-rate').textContent = ''; }, 4000); };
+  es.onopen = () => { clearTimeout(timer); timer = 0; if (gone) location.reload(); };
   loop();
 }
 document.fonts.ready.then(init);

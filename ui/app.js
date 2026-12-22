@@ -22,7 +22,8 @@ function show(id) {
 }
 
 async function post(path, body) {
-  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
+    .catch(() => { throw new Error("I'm not running, so I can't do that. Start me again, then try once more."); });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? r.statusText);
   return j;
@@ -319,6 +320,11 @@ const TELL_NOTE = { breath: 'your breathing goes quiet', heart: 'your heart slow
 const LIBRARY = document.documentElement.dataset.mode === 'library';
 const third = (t) => (LIBRARY ? t.replace(/\bYour\b/g, 'Their').replace(/\byour\b/g, 'their').replace(/\bYou\b/g, 'They').replace(/\byou\b/g, 'they') : t);
 
+// Where the ring may sit, in ms after the card: the same windows the score reads (WINDOWS.edaPost
+// and WINDOWS.hrPost in src/features.js, held equal by test/ui.test.js). A rise after 9 s belongs
+// to the next card or to nothing, and I didn't count it, so I never ring it.
+const RING = { skin: [1500, 9000], heart: [1000, 13000] };
+
 function drawMoment(cssW, dpr, { sheet, guess }) {
   const tell = sheet.tell, pass = sheet.passes.find((p) => p.series === tell.series);
   const narrow = cssW < 560;
@@ -393,7 +399,8 @@ function drawMoment(cssW, dpr, { sheet, guess }) {
 
   // where it moved most, ringed, with what it did
   let at = null;
-  const w0 = tell.at + 1000, w1 = t1;
+  const [r0, r1] = RING[lead] ?? RING.heart;
+  const w0 = tell.at + r0, w1 = Math.min(tell.at + r1, t1);
   const binAt = (vals, pick) => { let best = null; for (let i = Math.ceil(w0 / sheet.binMs); i <= Math.floor(w1 / sheet.binMs) && i < vals.length; i++) if (vals[i] != null && (best == null || pick(vals[i], vals[best]))) best = i; return best; };
   if (lead === 'skin' && pass.skin) { const i = binAt(pass.skin, (a, c) => a > c); if (i != null) at = [xOf(i * sheet.binMs), yIn(bands.skin, pass.skin[i])]; }
   else if (lead === 'heart') { const lows = beats.filter(([t]) => t >= w0 && t <= w1); const m = lows.sort((a, c) => a[1] - c[1])[0]; if (m) at = [xOf(m[0]), yHeart(m[1])]; }
@@ -620,7 +627,7 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
     $('bycard').textContent = mindLine(went);
     const g = guesses(), next = shelf.find((r) => !g[r.id]);
     $('read-next').classList.toggle('hidden', !next);
-    $('read-next').onclick = next ? () => openGuess(next.id, { step: true }) : null;
+    $('read-next').onclick = next ? () => openGuess(next.id, { swap: true }) : null;
   }
   if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth, visitor);
 }
@@ -881,11 +888,14 @@ function showShelf() {
 
 const sheetUrl = (id) => `?reading=${encodeURIComponent(id)}`;
 // opening a sheet from the shelf is a step the browser's Back button can undo
-async function openGuess(id, { step = false } = {}) {
+// step: one step in from the shelf. swap: from one sheet to the next, in the same step, so "Back
+// to the library" and the browser's own Back both lead to the shelf however many sheets were read.
+async function openGuess(id, { step = false, swap = false } = {}) {
   try { current = await loadReading(id); } catch (e) { $('tally').textContent = e.message; return; }
   // a sheet already guessed opens on the answer: the first guess is the one that counts
   const before = guesses()[id];
   if (step) history.pushState({ sheet: id }, '', sheetUrl(id));
+  else if (swap) history.replaceState(history.state?.sheet ? { sheet: id } : null, '', sheetUrl(id));
   if (before) { renderAnswer({ ...current, visitor: before }); return; }
   $('guess-title').textContent = `Which card did ${current.player || 'they'} write?`;
   $('guess-cards').replaceChildren(...config.cards.map((x) => {
@@ -1110,10 +1120,29 @@ async function initLibrary() {
   $('race-start').onclick = race.start;
   $('race-hold').onclick = race.hold;
   $('race-all').onclick = race.all;
+  history.scrollRestoration = 'manual'; // toShelf() brings back the shelf and the tally itself
   showShelf();
   const fromUrl = () => { const rid = new URLSearchParams(location.search).get('reading'); return rid && shelf.some((r) => r.id === rid) ? rid : null; };
   if (fromUrl()) openGuess(fromUrl());
   addEventListener('popstate', () => { if (fromUrl()) openGuess(fromUrl()); else toShelf(); });
+}
+
+// The program behind this page was closed or crashed. The camera belongs to that program, so it
+// went off with it. Nothing on a reading's screen is true any more and Stop can't reach anyone,
+// so say what happened; a reveal already on the screen stays.
+const GONE_MS = 4000; // a dropped connection comes back sooner than this
+let goneTimer = 0, gone = false;
+function switchedOff() {
+  gone = true;
+  const mid = ['settle', 'reading'].some((id) => $(id).classList.contains('active'));
+  if (!mid && !$('intro').classList.contains('active')) return;
+  const said = $('intro-msg').textContent;
+  const what = mid ? 'I was switched off in the middle of the reading, so the camera is off too.' : said.startsWith('I was shut down') ? said : "I've been switched off.";
+  $('intro-msg').textContent = `${what} Start me again and this page comes back by itself.`;
+  if (!mid) return;
+  $('start').disabled = false; $('consent').checked = false;
+  show('intro');
+  $('intro-msg').scrollIntoView({ block: 'center' });
 }
 
 function repaintOnResize() {
@@ -1134,7 +1163,7 @@ async function init() {
   if (config.simulated) rehearsal();
   fan();
   // filming for the demo video (npm run start:broll) catches the camera picture too: say so
-  if (config.filming) $('consent').nextElementSibling.textContent = "I agree to be read, and filmed. The camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk and which way my head and eyes point, on this laptop, and anyone watching may see these signals live on a second screen. This time the screen is also being filmed for a video, camera picture included, and the film is saved on this laptop. The reading's numbers are saved on this laptop too.";
+  if (config.filming) $('consent').nextElementSibling.textContent = "I agree to be read, and filmed. The camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk, which way my head and eyes point and how open my eyes are, on this laptop, and anyone watching may see these signals live on a second screen. This time the screen is also being filmed for a video, camera picture included, and the film is saved on this laptop. The reading's numbers are saved on this laptop too.";
   if (config.simAsks) {
     $('sim-card').append(...config.cards.map((c) => Object.assign(document.createElement('option'), { value: c.id, textContent: `The ${c.name}` })));
     $('sim-field').classList.remove('hidden');
@@ -1193,5 +1222,11 @@ async function init() {
   }
   const es = new EventSource('/api/events');
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
+  es.onerror = () => { goneTimer ||= setTimeout(switchedOff, GONE_MS); };
+  es.onopen = () => {
+    clearTimeout(goneTimer); goneTimer = 0;
+    if (gone && $('intro').classList.contains('active')) location.reload(); // started again: begin afresh
+    gone = false;
+  };
 }
 document.fonts.ready.then(init);
