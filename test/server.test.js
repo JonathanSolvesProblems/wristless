@@ -161,11 +161,26 @@ test('a page whose connection drops tries again well before it says I was switch
   assert.ok(retry > 0 && retry * 2 <= gone, `Firefox waits 5 s by itself, the page gives up after ${gone} ms, and I asked for ${retry}`);
 });
 
-test('erasing says whether a copy can be in the library, taken back or not', async () => {
-  const port = 4786, folder = path.join(ROOT, dir, String(port)); fs.mkdirSync(folder, { recursive: true });
+test('a page can tell that I was closed and started again, however fast', async () => {
+  const said = async () => { const p = page(4785); return (await p.next((e) => e.type === 'program')).run; };
+  const first = serve(4785); await up(4785);
+  const a = await said(), b = await said();
+  first.p.kill(); await first.ended;
+  serve(4785); await up(4785);
+  assert.equal(a, b, 'the same run says the same'); assert.notEqual(await said(), a);
+});
+
+test('erasing takes the library copy on this laptop too, and says whether one can be online', async () => {
+  const port = 4786, folder = path.join(ROOT, dir, String(port)), library = path.join(ROOT, dir, 'library'); fs.mkdirSync(folder, { recursive: true });
+  fs.mkdirSync(path.join(library, 'data'), { recursive: true });
+  for (const f of ['f0e1d2c3b4.json', 'data/f0e1d2c3b4.json.gz', 'a0a0a0a0a0.json']) fs.writeFileSync(path.join(library, f), '{}');
+  fs.writeFileSync(path.join(library, 'index.json'), JSON.stringify({ readings: [{ id: 'f0e1d2c3b4', n: 1, player: 'Maya' }, { id: 'a0a0a0a0a0', n: 2 }] }));
   const put = (id, more) => fs.writeFileSync(path.join(folder, `${id}.json`), JSON.stringify({ id, startedAt: 1, answer: { guess: 'QH', ranking: [{ card: 'QH' }], savedAt: 2 }, truth: { card: 'QH', at: 3 }, share: null, ...more }));
   put('2026-01-01T10-00-00-000Z', {}); put('2026-01-01T11-00-00-000Z', { libraryId: 'f0e1d2c3b4' });
-  serve(port); await up(port);
+  serve(port, { env: { LIBRARY_DIR: library } }); await up(port);
   assert.equal((await json(port, '/api/erase', { id: '2026-01-01T10-00-00-000Z' })).copied, false, 'never shared');
   assert.equal((await json(port, '/api/erase', { id: '2026-01-01T11-00-00-000Z' })).copied, true, 'shared once, then taken back: it may still be online');
+  assert.deepEqual(fs.readdirSync(library).sort(), ['a0a0a0a0a0.json', 'data', 'index.json']);
+  assert.deepEqual(fs.readdirSync(path.join(library, 'data')), []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(library, 'index.json'), 'utf8')).readings, [{ id: 'a0a0a0a0a0', n: 1 }]);
 });

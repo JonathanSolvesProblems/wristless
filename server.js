@@ -34,6 +34,8 @@ Without the SDK you can still play the whole game on a made-up player: npm run r
   process.exit(1);
 });
 const sdkVersion = () => sdk?.sdkVersion() ?? 'none (rehearsal)';
+const RUN = `${process.pid}-${Date.now()}`;
+const LIBRARY = path.resolve(ROOT, process.env.LIBRARY_DIR || 'library'); // what waits here to be published, if anything
 const READINGS = path.join(ROOT, process.env.READINGS_DIR ?? (SIMULATE ? 'tmp/sim-sessions' : 'tmp/sessions'));
 const KEY = process.env.PRESAGE_API_KEY ?? '';
 const UI = path.resolve(ROOT, process.env.UI_DIR ?? 'ui');
@@ -472,6 +474,15 @@ function keptReadings() {
   return files.map((f) => keptRows.get(f)?.row).filter(Boolean).sort((a, b) => b.at - a.at);
 }
 
+// the copy made for the library on this laptop; the one online goes at the next publish
+function eraseCopy(pid) {
+  for (const f of [`${pid}.json`, `data/${pid}.json.gz`]) fs.rmSync(path.join(LIBRARY, f), { force: true });
+  const index = path.join(LIBRARY, 'index.json');
+  if (!fs.existsSync(index)) return;
+  const all = JSON.parse(fs.readFileSync(index, 'utf8'));
+  fs.writeFileSync(index, JSON.stringify({ ...all, readings: all.readings.filter((r) => r.id !== pid).map((r, k) => ({ ...r, n: k + 1 })) }, null, 1));
+}
+
 // The player can erase a finished or stopped reading from this laptop, film included. One
 // line stays (src/erase.js): the card I named and the card they wrote, so a miss still counts.
 function eraseSaved(id) {
@@ -479,6 +490,7 @@ function eraseSaved(id) {
   const { f, s } = openSaved(id);
   if (!s.erased) fs.writeFileSync(f, JSON.stringify(eraseReading(s)));
   eraseBroll(id);
+  if (s.libraryId) eraseCopy(s.libraryId);
   send({ type: 'erased', id }); // the table's chart wipes the traces it still shows
   const kept = s.erased ? s : eraseReading(s);
   return { erased: true, copied: !!s.libraryId, guess: kept.answer?.guess ?? null, truth: kept.truth?.card ?? null };
@@ -517,6 +529,7 @@ const server = http.createServer(async (req, res) => {
       // a page opened mid-reading (refreshed, or a new tab) picks up where the reading is
       const s = session;
       const one = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+      one({ type: 'program', run: RUN }); // a page left open from an earlier run of me begins afresh
       if (s?.phase === 'settle') {
         one({ type: 'settle', settleMs: TIMING.settleMs });
         if (s.told) one({ type: 'validation', ...s.told });

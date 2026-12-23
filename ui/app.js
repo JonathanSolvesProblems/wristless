@@ -774,6 +774,7 @@ function setPens(text) { if ($('pens').textContent !== text) $('pens').textConte
 
 function onEvent(ev) {
   switch (ev.type) {
+    case 'program': if (run && run !== ev.run) startedAgain(); run ||= ev.run; break;
     case 'settle': show('settle'); sdkNote(''); for (const k of Object.keys(pens)) pens[k] = false; pen('face', false); break;
     case 'frame': drawFrame($('reading').classList.contains('active') ? $('hold-preview') : $('preview'), ev); break;
     case 'hold': $('hold').classList.remove('hidden'); $('stage').classList.add('hidden'); $('still').style.visibility = 'hidden'; holdSay(ev); if (!$('reading').classList.contains('active')) show('reading'); break;
@@ -1161,6 +1162,18 @@ function switchedOff() {
   $('intro-msg').scrollIntoView({ block: 'center' });
 }
 
+// The program was closed and started again, however fast. This page's words and settings are the
+// last run's (it may be filming now), so begin afresh. A reveal on the screen stays until the
+// player leaves it.
+let run = '', stale = false;
+const SAY_NEXT = 'wristless-say';
+function startedAgain() {
+  stale = true;
+  if ($('answer').classList.contains('active')) return;
+  if (['settle', 'reading'].some((id) => $(id).classList.contains('active'))) sessionStorage.setItem(SAY_NEXT, 'I was switched off in the middle of the reading and started again, so that reading stopped. Start a new one when you like.');
+  location.reload();
+}
+
 function repaintOnResize() {
   let t = 0;
   addEventListener('resize', () => {
@@ -1222,7 +1235,7 @@ async function init() {
   $('erase-no').onclick = () => { showErase('offer'); $('erase').focus({ preventScroll: true }); };
   $('erase-yes').onclick = eraseThis;
   $('erase-stopped').onclick = eraseStopped;
-  $('again').onclick = () => { stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; $('sim-card').value = ''; $('kept-msg').textContent = ''; history.replaceState(null, '', location.pathname); show('intro'); showKept(); };
+  $('again').onclick = () => { if (stale) { location.href = location.pathname; return; } stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; $('sim-card').value = ''; $('kept-msg').textContent = ''; history.replaceState(null, '', location.pathname); show('intro'); showKept(); };
   $('kept-open').onclick = () => showKept({ open: $('kept-open').getAttribute('aria-expanded') !== 'true' });
   showKept();
   // a saved reading, replayed: /?reading=<id>
@@ -1236,6 +1249,8 @@ async function init() {
       renderAnswer(r);
     } catch (e) { $('intro-msg').textContent = e.message; }
   }
+  const say = sessionStorage.getItem(SAY_NEXT);
+  if (say) { sessionStorage.removeItem(SAY_NEXT); $('intro-msg').textContent = say; }
   const es = new EventSource('/api/events');
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
   es.onerror = () => { goneTimer ||= setTimeout(switchedOff, GONE_MS); };

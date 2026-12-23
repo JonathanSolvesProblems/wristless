@@ -221,7 +221,13 @@ async function init() {
     document.body.prepend(el);
   }
   const es = new EventSource('/api/events?role=watch');
-  es.onmessage = (m) => onEvent(JSON.parse(m.data));
+  let run = '';
+  es.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.type !== 'program') { onEvent(ev); return; }
+    if (run && run !== ev.run) location.reload(); // closed and started again: begin afresh
+    run = ev.run;
+  };
   // the program was closed or crashed: stop the paper and say so, and begin afresh when it is back
   let timer = 0, gone = false;
   es.onerror = () => { timer ||= setTimeout(() => { gone = true; if (state !== 'done') { state = 'done'; frozenAt = Date.now(); closeHolds(); } clearTimeout(sayTimer); say(SAY.off); $('watch-card').replaceChildren(); $('watch-rate').textContent = ''; }, 4000); };

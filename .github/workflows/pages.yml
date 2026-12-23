@@ -32,7 +32,7 @@ jobs:
       - name: Fetch the shared readings
         run: node tools/library.js fetch
       - name: Re-score every reading in the library
-        run: node tools/library.js check
+        run: node tools/library.js check --local # the copy just fetched, the one the page is built from
       - name: Build the page
         run: node tools/build-site.js
       - uses: actions/configure-pages@v6

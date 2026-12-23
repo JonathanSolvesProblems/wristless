@@ -2,11 +2,12 @@
 //
 //   node tools/library.js          copy every shared reading from tmp/sessions into library/
 //   node tools/library.js --prune  the same, and remove library entries with no reading left here
-//   node tools/library.js check    fetch the published library into tmp/library-check, re-score every
-//                                  reading in it and compare (npm run check); --local checks library/
+//   node tools/library.js check    fetch the published library, re-score every reading in it and compare
+//                                  (npm run check), then delete that copy; --local checks library/
 //   node tools/library.js fetch    copy the published library (branch `library`) into library/
-//   node tools/library.js publish  export first, so what was taken back or erased is gone, check it, then
-//                                  push library/ as the branch `library` and rebuild the page
+//   node tools/library.js publish  export first, so what was taken back or erased is gone, then push
+//                                  library/ as the branch `library` and rebuild the page. A reading that
+//                                  scores differently now is left out, so nothing holds up a removal
 //
 // The published library lives on its own branch, one commit that each publish replaces, never
 // in main's history. A reading its player takes back (or erases) is gone from GitHub at the
@@ -108,19 +109,19 @@ const wentOf = (data) => asItWent({ samples: unpackSamples(data.samples), presen
 
 const listLibrary = () => (fs.existsSync(LIB) ? fs.readdirSync(LIB).filter((f) => /^[0-9a-f]{10}\.json$/.test(f)) : []);
 
-function writeIndex() {
+function writeIndex(without = []) {
   fs.mkdirSync(LIB, { recursive: true });
-  const views = listLibrary().map((f) => JSON.parse(fs.readFileSync(path.join(LIB, f), 'utf8')));
+  const views = listLibrary().filter((f) => !without.includes(f.slice(0, 10))).map((f) => JSON.parse(fs.readFileSync(path.join(LIB, f), 'utf8')));
   views.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   // the index never says who I got right: that is the game
   const readings = views.map((v, k) => ({ id: v.id, n: k + 1, player: v.player, date: v.date }));
   fs.writeFileSync(path.join(LIB, 'index.json'), JSON.stringify({ cards: CARDS, buffer: BUFFER, timing: TIMING, readings }, null, 1));
 }
 
+// the ids of the graded readings that score differently from what I said live: none, if all is well
 function check() {
   const files = listLibrary();
-  const rows = [];
-  let failed = 0;
+  const rows = [], failed = [];
   for (const f of files) {
     const view = JSON.parse(fs.readFileSync(path.join(LIB, f), 'utf8'));
     const data = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(DATA, f.replace(/\.json$/, '.json.gz')))).toString('utf8'));
@@ -129,7 +130,7 @@ function check() {
     const agrees = r.guess === data.live.guess;
     // what the page says about when I'd have had it must come out the same too
     const wentAgrees = !view.went || JSON.stringify(wentOf(data)) === JSON.stringify(view.went);
-    if ((!agrees || !wentAgrees) && data.frozen) failed++;
+    if ((!agrees || !wentAgrees) && data.frozen) failed.push(view.id);
     rows.push({
       id: view.id, date: view.date, frozen: data.frozen, truth,
       liveGuess: data.live.guess, hit: data.live.guess === truth, top2: rankOf > 0 && rankOf <= 2, rankOfTruth: rankOf || null,
@@ -154,19 +155,21 @@ function check() {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(summary, null, 1));
   console.log(`\n${n} readings in the library (${graded.length} after the freeze). I named the card ${summary.all.hits} of ${n} times (chance ${summary.all.chance.hit.toFixed(1)}), top two ${summary.all.top2} (chance ${summary.all.chance.top2.toFixed(1)}). Re-scoring agrees on ${summary.rescoredAgree} of ${n}. Wrote ${path.relative(ROOT, out)}`);
-  if (failed) { console.error(`${failed} graded reading(s) re-score differently from what I said live.`); process.exit(1); }
+  if (failed.length) { console.error(`${failed.length} graded reading(s) re-score differently from what I said live: ${failed.join(', ')}`); process.exitCode = 1; }
+  return failed;
 }
 
 // ---------- the branch the page is built from ----------
 const git = (args, opts = {}) => execFileSync('git', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
 
 // the published library, copied file by file from origin/library (no checkout, so nothing of
-// it is ever staged on main). Returns false when nothing is published yet.
+// it is ever staged on main). Returns false when nothing is published yet, and stops when GitHub
+// cannot be reached: an empty answer then would look like an empty library.
 function fetchLibrary({ quiet = false } = {}) {
   try { git(['fetch', '--depth', '1', 'origin', 'library']); }
   catch (e) {
-    const none = /couldn't find remote ref/i.test(String(e.stderr));
-    if (!quiet) console.log(none ? 'Nothing published yet: no library branch on origin.' : 'I could not reach the published library on GitHub.');
+    if (!/couldn't find remote ref/i.test(String(e.stderr))) throw new Error('I could not reach the published library on GitHub.');
+    if (!quiet) console.log('Nothing published yet: no library branch on origin.');
     return false;
   }
   const files = git(['ls-tree', '-r', '--name-only', 'FETCH_HEAD', '--', 'library'], { encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -181,15 +184,20 @@ function fetchLibrary({ quiet = false } = {}) {
 }
 
 // one commit holding library/ and nothing else, with no parent, forced onto the branch
-function publishLibrary() {
+function publishLibrary(without = []) {
   if (path.relative(ROOT, LIB) !== 'library') throw new Error('Publish only from the project\'s own library/ folder.');
   const index = path.join(ROOT, 'tmp', 'library-index');
   fs.mkdirSync(path.dirname(index), { recursive: true });
   fs.rmSync(index, { force: true });
   const env = { ...process.env, GIT_INDEX_FILE: index };
-  if (fs.existsSync(LIB)) git(['add', '--force', '--', 'library'], { env });
+  if (fs.existsSync(LIB)) {
+    writeIndex(without);
+    git(['add', '--force', '--', 'library'], { env });
+    if (without.length) git(['update-index', '--force-remove', '--', ...without.flatMap((id) => [`library/${id}.json`, `library/data/${id}.json.gz`])], { env });
+    if (without.length) writeIndex(); // left out of what is published, still here
+  }
   const tree = git(['write-tree'], { env, encoding: 'utf8' }).trim();
-  const n = listLibrary().length;
+  const n = listLibrary().length - without.length;
   const commit = git(['commit-tree', tree, '-m', `Library: ${n} shared reading${n === 1 ? '' : 's'}`], { env, encoding: 'utf8' }).trim();
   fs.rmSync(index, { force: true });
   git(['push', '--force', 'origin', `${commit}:refs/heads/library`], { stdio: 'inherit' });
@@ -200,19 +208,29 @@ function publishLibrary() {
   } catch { console.log('Could not start the page rebuild with gh. Run the "Library page" workflow on GitHub by hand.'); }
 }
 
-const cmd = process.argv[2];
-if (cmd === 'fetch') fetchLibrary();
-else if (cmd === 'publish') { if (ownFolder && !fs.existsSync(LIB)) fetchLibrary({ quiet: true }); exportLibrary(); check(); publishLibrary(); } // a reading that scores differently now stops here, before anything is replaced
-else if (cmd === 'check') {
-  // what is published now, fetched beside library/ and never into it: library/ may hold readings waiting to go up
-  if (ownFolder && !process.argv.includes('--local')) {
-    useFolder('tmp/library-check');
-    if (!fetchLibrary()) { useFolder('library'); if (listLibrary().length) console.log('Checking library/ as it is on this laptop instead.'); }
-  }
-  check();
+// A check's copy of the published readings holds people's signals, so it never outlives the check,
+// and one left by a check that was cut short goes as soon as this runs again.
+const CHECK = 'tmp/library-check';
+const wipe = () => fs.rmSync(path.join(ROOT, CHECK), { recursive: true, force: true });
+function checkPublished() {
+  useFolder(CHECK); // beside library/ and never into it: library/ may hold readings waiting to go up
+  try { if (fetchLibrary()) check(); } finally { wipe(); }
 }
-else {
-  // start from what is published, so an entry made on another laptop is never dropped unseen
-  if (ownFolder && !fs.existsSync(LIB)) fetchLibrary({ quiet: true });
+function publish() {
   exportLibrary();
+  const differ = check();
+  publishLibrary(differ);
+  if (differ.length) console.error(`I left ${differ.join(', ')} out of what is published. Everything taken back or erased came down all the same.`);
 }
+
+const cmd = process.argv[2];
+try {
+  if (ownFolder) wipe();
+  // start from what is published, so an entry made on another laptop is never dropped unseen
+  if (ownFolder && !['fetch', 'check'].includes(cmd) && !fs.existsSync(LIB)) fetchLibrary({ quiet: true });
+  if (cmd === 'fetch') fetchLibrary();
+  else if (cmd === 'publish') publish();
+  else if (cmd !== 'check') exportLibrary();
+  else if (ownFolder && !process.argv.includes('--local')) checkPublished();
+  else check();
+} catch (e) { console.error(e.message); process.exitCode = 1; }
