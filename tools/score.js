@@ -41,11 +41,12 @@ const localDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${S
 
 const rows = [], controlRows = [];
 let untold = 0; // I named a card, and the player never told me theirs
+let stopped = 0; // ended before I named anything: the player, a closed page or a lost signal
 const names = new Set();
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
   const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
   if (!!s.simulated !== SIMULATED) continue;
-  if (!s.answer) continue; // stopped before I named anything
+  if (!s.answer) { stopped++; continue; }
   // nothing to grade, but said out loud: walking away from a miss must not hide it
   if (!s.truth) { untold++; continue; }
   const truth = s.truth.card;
@@ -122,6 +123,7 @@ const summary = {
   graded: tally(rows.filter((r) => r.graded)),
   pilot: tally(rows.filter((r) => !r.graded)),
   untold, // answered readings, erased ones included, whose card was never told: not graded, not hidden
+  stopped, // ended before I named a card, erased ones included: nothing to grade
   controls,
 };
 
@@ -145,5 +147,6 @@ console.log(frozenAt ? `Scoring frozen ${summary.frozenAt} (tag reading-freeze).
 line('Graded', summary.graded);
 line('Pilot', summary.pilot);
 console.log(untold ? `${untold} more where I named a card and the player never told me theirs: not graded.` : 'Every player I named a card for told me theirs.');
+if (stopped) console.log(`${stopped} stopped before I named a card.`);
 for (const c of controls) console.log(`Control ${c.control}, ${c.readings} reading${c.readings === 1 ? '' : 's'}: ${c.ownCardVoids} passes of their own card set aside (${c.why.join(', ') || 'none'}), ${c.otherVoids} of other cards${c.erased ? `, and ${c.erased} erased` : ''}. Not in the count.`);
 console.log(`${summary.namedPlayers} named players. Wrote ${out} (totals) and ${rowsOut} (one line per reading, stays here).`);

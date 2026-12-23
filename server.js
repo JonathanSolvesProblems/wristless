@@ -15,7 +15,7 @@ import { buildSheet } from './src/sheet.js';
 import { startSimulated, parseDrops, parseFail } from './src/simulate.js';
 import { publicView, newLibraryId } from './src/public.js';
 import { eraseReading } from './src/erase.js';
-import { TROUBLE, SDK_DEAD, standing, healthy, lostHeart, lostBreath, holdWords, endsReading, sdkStopped, cannotStart } from './src/status.js';
+import { SDK_DEAD, PULSE_WAIT_MS, note, standing, healthy, onlyPulse, holdWords, settleHint, endsReading, sdkStopped, cannotStart } from './src/status.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
@@ -23,8 +23,8 @@ const PORT = Number(process.env.PORT ?? 4747);
 // simulated sensor (src/simulate.js): no camera, no key, readings saved apart in
 // tmp/sim-sessions and marked `simulated`.
 // SIM_TRUTH picks the card the simulated player "wrote" (random if unset), SIM_SEED the
-// stream, SIM_DROP signal losses in seconds after start ("120-140,300-310"), SIM_FAIL an SDK
-// error code and when it comes ("4@20": out of credits after 20 s; "4@card19": on the 19th card).
+// stream, SIM_DROP signal losses in seconds after start ("120-140,300-310"), SIM_WARN warnings
+// about the chest, which cost only the pulse (same form), SIM_FAIL an SDK error code and when it comes ("4@20": out of credits after 20 s; "4@card19": on the 19th card).
 const SIMULATE = process.env.SIMULATE === '1' || process.argv.includes('--simulate');
 // A rehearsal never touches the SDK, so it runs even where Windows blocks the SDK's library.
 const sdk = SIMULATE ? null : await import('./src/sense.js').catch((e) => {
@@ -36,12 +36,12 @@ Without the SDK you can still play the whole game on a made-up player: npm run r
 const sdkVersion = () => sdk?.sdkVersion() ?? 'none (rehearsal)';
 const RUN = `${process.pid}-${Date.now()}`;
 const LIBRARY = path.resolve(ROOT, process.env.LIBRARY_DIR || 'library'); // what waits here to be published, if anything
-const READINGS = path.join(ROOT, process.env.READINGS_DIR ?? (SIMULATE ? 'tmp/sim-sessions' : 'tmp/sessions'));
+const READINGS = path.resolve(ROOT, process.env.READINGS_DIR || (SIMULATE ? 'tmp/sim-sessions' : 'tmp/sessions'));
 const KEY = process.env.PRESAGE_API_KEY ?? '';
 const UI = path.resolve(ROOT, process.env.UI_DIR ?? 'ui');
 // Design renders only (tools/shots): lets a script push events down the same SSE path.
 const DESIGN = process.env.DESIGN === '1';
-const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0), drops: parseDrops(process.env.SIM_DROP), fail: parseFail(process.env.SIM_FAIL), truth: process.env.SIM_TRUTH || null } : null;
+const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0), drops: parseDrops(process.env.SIM_DROP), warns: parseDrops(process.env.SIM_WARN, 'SIM_WARN'), fail: parseFail(process.env.SIM_FAIL), truth: process.env.SIM_TRUTH || null } : null;
 if (SIM?.truth && !CARDS.some((c) => c.id === SIM.truth)) throw new Error(`SIM_TRUTH must be one of ${CARDS.map((c) => c.id).join(', ')}`);
 const cameras = () => (SIMULATE ? [{ id: -1, name: 'Simulated sensor' }] : sdk.listCameras());
 
@@ -141,9 +141,12 @@ function stopSession(reason) {
     save(s);
     session = null;
     stopBroll(s.id);
-    send({ type: 'aborted', reason: s.aborted, id: s.id });
+    const end = { type: 'aborted', reason: s.aborted, id: s.id };
+    unheard = players.size ? null : { ...end, late: true };
+    send(end);
   });
 }
+let unheard = null; // how the last reading stopped, if no page was open to hear it
 
 // The signals are gone for good: the SDK's session is over, or a hold never ended. Once every
 // card has been shown in all three passes (only repeats are left, or nothing), what I have is a
@@ -175,18 +178,19 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
   // the simulated player's card stays out of the file until it is entered like a real one
   let simTruth = null;
   if (SIMULATE) {
-    s.simulated = { seed, drops: SIM.drops };
+    s.simulated = { seed, drops: SIM.drops, ...(SIM.warns.length ? { warns: SIM.warns } : {}) };
     // the page asks which card you wrote, so the made-up player can hide the same one
     simTruth = SIM.truth ?? CARDS.find((c) => c.id === simCard)?.id ?? CARDS[Math.floor(Math.random() * CARDS.length)].id;
     console.log(`Simulated reading ${id}: the simulated player wrote down ${simTruth}.`);
   }
-  session = s;
+  session = s; unheard = null;
   let lastLive = 0, fps = 0, talkSince = null, lastCue = 0;
   const counts = {};
   s.arrival = {}; // when each channel last delivered a sample (wall clock)
-  s.said = null; s.trouble = null; s.heard = 0; // the SDK's last complaint, the last one that threatens the traces, and when it last said anything
+  s.said = null; s.trouble = null; s.heard = 0; // the SDK's last complaint, the last one about the face or chest, and when it last said anything
+  s.pulseWaited = 0; s.noPulse = false; // how long the cards have waited for the pulse alone, and whether they have stopped waiting
   const sensor = SIMULATE
-    ? (h) => startSimulated({ truth: simTruth, seed, drops: SIM.drops, fail: SIM.fail, ...h })
+    ? (h) => startSimulated({ truth: simTruth, seed, drops: SIM.drops, warns: SIM.warns, fail: SIM.fail, ...h })
     : (h) => sdk.startSensing({ apiKey: KEY, cameraId: cam.id, ...h });
   try {
     s.handle = sensor({
@@ -210,7 +214,8 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
       onValidation: (v) => {
         s.validation.push(v);
         s.heard = Date.now();
-        if (v.code !== 0) { s.said = { code: v.code, hint: v.hint ?? '', at: s.heard }; if (TROUBLE.has(v.code)) s.trouble = s.said; }
+        s.trouble = note(s.trouble, v, s.heard);
+        if (v.code !== 0) s.said = { code: v.code, hint: v.hint ?? '', at: s.heard };
       },
       onStatus: (st) => {
         s.status.push({ t: Date.now(), st });
@@ -272,22 +277,22 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
   }, 250));
   return s;
 }
-const statusOf = (s) => { const v = standing(s.said, Date.now(), s.heard); return { code: v?.code ?? 0, hint: v?.hint ?? '' }; };
+const statusOf = (s) => { const now = Date.now(), v = standing(s.said, now, s.heard); return { code: v?.code ?? 0, hint: v?.hint || (s.phase === 'settle' ? settleHint(s, now) : '') }; };
 
-// The reading depends on the pulse waveform and the chest trace. The SDK stops both
-// when it loses the chest or the face, and they take a while to come back, so a card
-// shown then would be wasted (src/status.js says when they are fit to use).
+// The reading depends on the pulse waveform and the chest trace. When the SDK loses the chest or
+// the face, one or both stop and take a while to come back, so a card shown then would be wasted
+// (src/status.js says when they are fit to use).
 const SETTLE_CLEAN_MS = 8000;
 const SETTLE_GIVE_UP_MS = 180000;
 const SETTLE_SKIN_MS = 60000;
 const PAGE_GONE_MS = 20000; // I promise half a minute; a busy laptop can add a few seconds
 const SHOWN_LATE_MS = 1500; // a page that reports a card later than this was not showing it
-// the pulse waveform or the chest trace has really stopped arriving, not a flicker of a warning
-const gone = (s, now = Date.now()) => lostHeart(s.arrival, now) || lostBreath(s.arrival, now);
+const LOST_MS = 90000; // a hold this long, not counting the time it waited for the pulse alone, ends the reading
 
 // The run: cards in schedule order, one every stepMs. Before each card the reader checks
 // the signals. If they are down it holds (and shows the framing preview) until they have
-// been back for 3 s. A card whose window was interrupted by a drop is marked and shown
+// been back for 3 s, or until it has waited a minute in all for the pulse alone: then the
+// cards go on without it, and it counts again wherever it comes back. A card whose window was interrupted by a drop is marked and shown
 // once more at the end of its pass; its window is already lost, so once it is off the screen
 // the hold starts there and then, and the next card still comes no sooner than stepMs after it.
 function runSchedule(s) {
@@ -302,7 +307,7 @@ function runSchedule(s) {
     if (!cur || s.holding) return;
     const age = Date.now() - cur.sentAt;
     if (cur.interrupted) {
-      if (!cur.unseen && s.k < s.queue.length && age > TIMING.cardMs + 300 && age < TIMING.stepMs - 1000 && gone(s)) { clearTimeout(s.nextStep); hold(s); }
+      if (!cur.unseen && s.k < s.queue.length && age > TIMING.cardMs + 300 && age < TIMING.stepMs - 1000 && !healthy(s, Date.now())) { clearTimeout(s.nextStep); hold(s); }
       return;
     }
     if (age < TIMING.stepMs - 1000 && !healthy(s, Date.now())) markInterrupted(s, cur);
@@ -340,7 +345,7 @@ function step(s) {
 
 function hold(s) {
   const started = Date.now();
-  let backSince = null;
+  let backSince = null, asked = started, forPulse = 0;
   s.holding = true;
   s.handle?.preview(true);
   let words = holdWords(s, started, !!players.size);
@@ -348,6 +353,11 @@ function hold(s) {
   const check = () => {
     if (session !== s) return;
     const now = Date.now();
+    if (players.size && !s.noPulse && onlyPulse(s, now)) {
+      forPulse += now - asked; s.pulseWaited += now - asked;
+      if (s.pulseWaited >= PULSE_WAIT_MS) { s.noPulse = true; s.noPulseAt = now; }
+    }
+    asked = now;
     if (healthy(s, now) && players.size) backSince ??= now; else backSince = null;
     // what is missing changes as the player moves, and so does what the page tells them
     const w = holdWords(s, now, !!players.size);
@@ -359,7 +369,7 @@ function hold(s) {
       send({ type: 'resume' });
       const last = s.presentations[s.k - 1];
       s.timers.push(setTimeout(() => step(s), Math.max(1500, last ? last.sentAt + TIMING.stepMs - now : 0)));
-    } else if (now - started > 90000) sensorLost(s, 'I lost your signals for more than a minute and a half.');
+    } else if (now - started - forPulse > LOST_MS) sensorLost(s, 'I lost your signals for more than a minute and a half.');
     else s.timers.push(setTimeout(check, 500));
   };
   s.timers.push(setTimeout(check, 500));
@@ -377,7 +387,7 @@ async function finish(s) {
     const { rows, ...answer } = r;
     s.answer = { ...answer, savedAt: Date.now() };
     s.rows = rows.map((x) => ({ i: x.i, series: x.series, card: x.card, values: x.values, valid: x.valid, why: x.why }));
-    s.sheet = buildSheet({ samples: s.samples, presentations: s.presentations.filter(Boolean), rows, guess: answer.guess });
+    s.sheet = buildSheet({ samples: s.samples, presentations: s.presentations.filter(Boolean), rows, guess: answer.guess, noPulseAt: s.noPulseAt });
     s.phase = 'answered';
     save(s); // the answer is on disk before the player is asked for their card
     session = null;
@@ -489,6 +499,7 @@ function eraseSaved(id) {
   if (session?.id === id) throw new Error('This reading is still running. Stop it first.');
   const { f, s } = openSaved(id);
   if (!s.erased) fs.writeFileSync(f, JSON.stringify(eraseReading(s)));
+  if (unheard?.id === id) unheard = null;
   eraseBroll(id);
   if (s.libraryId) eraseCopy(s.libraryId);
   send({ type: 'erased', id }); // the table's chart wipes the traces it still shows
@@ -530,6 +541,7 @@ const server = http.createServer(async (req, res) => {
       const s = session;
       const one = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
       one({ type: 'program', run: RUN }); // a page left open from an earlier run of me begins afresh
+      if (!watcher && unheard && !s) { one(unheard); unheard = null; }
       if (s?.phase === 'settle') {
         one({ type: 'settle', settleMs: TIMING.settleMs });
         if (s.told) one({ type: 'validation', ...s.told });

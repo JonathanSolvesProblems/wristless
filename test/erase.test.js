@@ -52,6 +52,10 @@ test('a miss its player erased still counts as a miss, scored with the answer sa
   fs.writeFileSync(path.join(src, `${gone.id}.json`), JSON.stringify(eraseReading(gone)));
   fs.writeFileSync(path.join(src, `${untold.id}.json`), JSON.stringify(untold));
   fs.writeFileSync(path.join(src, 'walked-away.json'), JSON.stringify(eraseReading({ ...untold, id: 'walked-away' })));
+  // one the player stopped, and one they stopped and erased: no answer, so nothing to grade
+  const stopped = { ...untold, id: 'stopped', answer: null, aborted: 'stopped by player' };
+  fs.writeFileSync(path.join(src, 'stopped.json'), JSON.stringify(stopped));
+  fs.writeFileSync(path.join(src, 'stopped-2.json'), JSON.stringify(eraseReading({ ...stopped, id: 'stopped-2' })));
   // two planted controls: their voids are published as one total, with nothing about either reading
   // a third was erased: still a control, not a miss
   for (const [n, seed] of [[1, 13], [2, 17], [3, 19]]) {
@@ -69,6 +73,7 @@ test('a miss its player erased still counts as a miss, scored with the answer sa
   const all = sum.pilot; // no freeze in these synthetic readings' time
   assert.equal(all.readings, 2, 'the untold readings are not graded');
   assert.equal(sum.untold, 2, 'but they are counted, erased or not, so walking away hides no miss');
+  assert.equal(sum.stopped, 2, 'and so are the ones that ended before I named anything');
   assert.equal(all.erased, 1);
   assert.equal(all.hits, kept.answer.guess === '7D' ? 1 : 0, 'the erased miss is not a hit');
   assert.equal(all.rescored.readings, 1, 'only the kept reading has signals to score again');

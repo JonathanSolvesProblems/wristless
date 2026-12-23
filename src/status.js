@@ -6,7 +6,7 @@
 // stale advice. So a complaint stands for a moment after the SDK last made it, then goes.
 
 export const CODE = { ok: 0, noFace: 1, manyFaces: 2, tooDark: 5, chest: 7, faceTurned: 17 };
-// the complaints that mean the traces are about to stop, or have
+// the complaints that say what to fix when a trace has stopped
 export const TROUBLE = new Set([CODE.noFace, CODE.manyFaces, CODE.chest, CODE.faceTurned]);
 export const SAID_MS = 1500;
 export const GONE_MS = 3000; // a trace that has sent nothing for this long has stopped
@@ -17,25 +17,50 @@ const FRAMING = 'Sit back so I can see your face and the top of your chest.';
 // complaint still stands: silence is not "I can see you".
 export const standing = (said, now, heard = Infinity) => (said && (now - said.at <= SAID_MS || heard <= said.at) ? said : null);
 
+// The last such complaint, and how long the SDK has kept it up: `since` is the first report of a
+// run with no other report in between, `over` is true once something else was said.
+export function note(trouble, { code, hint }, now) {
+  if (TROUBLE.has(code)) return { code, hint: hint ?? '', at: now, since: trouble && !trouble.over ? trouble.since : now };
+  return trouble && { ...trouble, over: true };
+}
+
 export const lostHeart = (arrival, now) => now - (arrival.ap ?? 0) >= GONE_MS;
 export const lostBreath = (arrival, now) => now - (arrival.chest ?? 0) >= GONE_MS;
 
-// Everything a card needs: the pulse waveform and the chest trace arriving, and no complaint
-// that says they are about to stop.
-export function healthy({ arrival, trouble }, now) {
-  return !lostHeart(arrival, now) && !lostBreath(arrival, now) && !standing(trouble, now);
+// A warning is not a loss. In my first live run the SDK asked for more of my chest on and off for
+// 20 s while the chest trace never paused, and it was the pulse that such a warning cost
+// (results/sdk-notes.md). So the traces decide, and a warning only does when it is about the face
+// and the SDK has kept it up for as long as a trace may be silent.
+export const lasting = (trouble, now) => !!trouble && !trouble.over && trouble.code !== CODE.chest && now - trouble.since >= GONE_MS;
+
+// Everything a card needs: the chest trace arriving, the pulse waveform too unless the cards have
+// waited for it long enough (noPulse), and a face in the picture.
+export function healthy({ arrival, trouble, noPulse }, now) {
+  return (!!noPulse || !lostHeart(arrival, now)) && !lostBreath(arrival, now) && !lasting(trouble, now);
 }
+
+// One warning can cost the pulse for a quarter of a minute, breathing going on all the while. The
+// cards wait for it, for up to this long over the whole reading. After that they go on without it:
+// a reading with a gap in its pulse beats no reading.
+export const PULSE_WAIT_MS = 60000;
+export const onlyPulse = ({ arrival, trouble }, now) => lostHeart(arrival, now) && !lostBreath(arrival, now) && !lasting(trouble, now);
 
 // While the cards wait: what is missing, and what to do about it. Asked again twice a second,
 // so the words change as the player moves.
-export function holdWords({ arrival, trouble, said, heard }, now, hasPage = true) {
+export function holdWords({ arrival, trouble, said, heard, noPulse }, now, hasPage = true) {
   if (!hasPage) return { lost: 'page', hint: '' };
-  const seen = standing(trouble, now, heard);
-  if (!seen && healthy({ arrival, trouble }, now)) return { lost: 'back', hint: '' };
+  const seen = standing(trouble, now, heard), fit = healthy({ arrival, trouble, noPulse }, now);
+  if (fit && lostHeart(arrival, now)) return { lost: 'without', hint: '' };
+  if (!seen && fit) return { lost: 'back', hint: '' };
   const heart = lostHeart(arrival, now), breath = lostBreath(arrival, now);
   const lost = seen ? (seen.code === CODE.chest ? 'chest' : 'face') : heart && breath ? 'both' : breath ? 'breath' : 'heart';
   return { lost, hint: (seen ?? standing(said, now, heard))?.hint || FRAMING };
 }
+
+// Before the first card: the pulse needs an unbroken stretch of face and chest to begin, and
+// nothing on the screen says so while the SDK has no complaint.
+export const PULSE_LATE_MS = 45000;
+export const settleHint = ({ arrival, startedAt }, now) => (now - startedAt >= PULSE_LATE_MS && lostHeart(arrival, now) ? 'I need your face and the top of your chest in view for about fifteen seconds without a break before I can find your pulse. A little more light helps too.' : '');
 
 // SDK errors that end a reading, in words the player can act on. The others are shown and the
 // reading goes on: if the traces stop, the cards wait for them anyway. Whatever the code, the

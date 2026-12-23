@@ -25,8 +25,8 @@ function project(name, published) {
   git(work, 'remote', 'add', 'origin', remote);
   for (const [f, text] of Object.entries(published)) put(work, f, text);
   git(work, 'checkout', '-q', '-b', 'library'); git(work, 'add', '--force', 'library'); git(work, 'commit', '-q', '-m', 'Library: published'); git(work, 'push', '-q', 'origin', 'library');
-  const tool = (...args) => { const r = spawnSync(process.execPath, ['tools/library.js', ...args], { cwd: work, env: { ...process.env, LIBRARY_DIR: '', READINGS_DIR: '' }, encoding: 'utf8' }); return { code: r.status, said: r.stdout + r.stderr }; };
-  return { work, remote, tool, online: () => git(remote, 'ls-tree', '-r', '--name-only', 'library').trim().split('\n') };
+  const env = {}, tool = (...args) => { const r = spawnSync(process.execPath, ['tools/library.js', ...args], { cwd: work, env: { ...process.env, LIBRARY_DIR: '', READINGS_DIR: '', GITHUB_ACTIONS: '', ...env }, encoding: 'utf8' }); return { code: r.status, said: r.stdout + r.stderr }; };
+  return { work, remote, tool, env, online: () => git(remote, 'ls-tree', '-r', '--name-only', 'library').trim().split('\n') };
 }
 const put = (work, f, text) => { fs.mkdirSync(path.dirname(path.join(work, f)), { recursive: true }); fs.writeFileSync(path.join(work, f), text); };
 
@@ -50,7 +50,7 @@ test('a check or a fetch that cannot reach GitHub fails, and leaves the last res
 });
 
 test('a reading that scores differently is left out of what is published, and what was taken back still comes down', () => {
-  const { work, tool, online } = project('publish', { 'library/index.json': '{"readings":[]}', 'library/bbbbbbbbbb.json': '{"id":"bbbbbbbbbb","date":"2026-12-24","player":null}', 'library/data/bbbbbbbbbb.json.gz': 'signals' });
+  const { work, tool, env, online } = project('publish', { 'library/index.json': '{"readings":[]}', 'library/bbbbbbbbbb.json': '{"id":"bbbbbbbbbb","date":"2026-12-24","player":null}', 'library/data/bbbbbbbbbb.json.gz': 'signals' });
   git(work, 'tag', '-a', 'reading-freeze', '-m', 'frozen');
   const samples = [], cards = ['AS', '7D', 'QH', '4C', '10S', 'KD'];
   const guess = read({ samples, presentations: [], cards }).guess;
@@ -61,4 +61,10 @@ test('a reading that scores differently is left out of what is published, and wh
   assert.match(r.said, /left cccccccccc out/);
   assert.deepEqual(online(), ['library/aaaaaaaaaa.json', 'library/data/aaaaaaaaaa.json.gz', 'library/index.json']);
   assert.ok(fs.existsSync(path.join(work, 'library/cccccccccc.json')), 'the one left out is still here');
+  // the build that makes the page checks it again, and its log is public for months
+  assert.match(tool('check').said, /aaaaaaaaaa .* wrote QH/);
+  env.GITHUB_ACTIONS = 'true';
+  const log = tool('check', '--local').said;
+  assert.match(tool('check').said, /1 readings in the library, 1 score the same/);
+  assert.doesNotMatch(tool('check').said + log.replace(/score differently.*/, ''), /aaaaaaaaaa|wrote|QH/, 'nothing about any one reading');
 });

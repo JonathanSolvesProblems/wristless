@@ -8,16 +8,23 @@
 // drops: [{ from, to }] in seconds after start, when the face and chest are "lost": no pulse
 // waveform or chest samples arrive and validation reports code 1. Like the SDK, it repeats its
 // status all the time, not only when it changes.
+// warns: [{ from, to }], when the SDK asks for more of the chest, the way it did in my first live
+// run (results/sdk-notes.md): breathing goes on, the face mesh pauses, and the pulse waveform and
+// skin estimate stop. They come back after PULSE_BACK_MS without a warning, in one block.
 // fail: { code, at } is one SDK error that many seconds after start; { code, card } is one two
 // seconds after that many cards, and no sample comes after it.
 import { stream, HZ } from '../tools/synth.js';
 
+export const PULSE_BACK_MS = 13400;
+const FROM_PULSE = new Set(['ap', 'eda', 'pulse']);
 const round = (v) => Math.round(v * 1e5) / 1e5;
 
-export function startSimulated({ truth, seed = 1, drops = [], fail = null, onSamples, onValidation, onError, onFps }) {
+export function startSimulated({ truth, seed = 1, drops = [], warns = [], fail = null, onSamples, onValidation, onError, onFps }) {
   const start = Date.now();
   const gen = stream({ truth, seed, irregular: true, start });
-  const lost = (t) => drops.some((d) => t >= start + d.from * 1000 && t < start + d.to * 1000);
+  const during = (spans, t) => spans.some((d) => t >= start + d.from * 1000 && t < start + d.to * 1000);
+  const lost = (t) => during(drops, t);
+  let restart = false, cleanFrom = null, held = []; // after a warning: the block the SDK sends once it has the pulse again
   let t = start, lastRate = start, stopped = false, failed = false, cards = 0, cardAt = 0;
   const failDue = (now) => (fail.card ? cards >= fail.card && now - cardAt >= 2000 : now - start >= fail.at * 1000);
 
@@ -28,21 +35,24 @@ export function startSimulated({ truth, seed = 1, drops = [], fail = null, onSam
     if (fail && !failed && failDue(now)) { failed = true; onError?.({ code: fail.code, message: 'Simulated error.', retryable: false }); }
     if (failed && fail.card) return;
     for (; t <= now; t += 1000 / HZ) {
-      const off = lost(t);
+      const off = lost(t), warned = during(warns, t);
+      if (warned) { restart = true; cleanFrom = null; held = []; }
+      else if (restart && t - (cleanFrom ??= t) >= PULSE_BACK_MS) { restart = false; batch.push(...held); held = []; }
       for (const x of gen.tick(t)) {
+        if (warned && (x.ch === 'head' || x.ch === 'expr' || FROM_PULSE.has(x.ch))) continue;
         if (off && (x.ch === 'ap' || x.ch === 'chest' || x.ch === 'belly' || x.ch === 'head')) continue;
         if (typeof x.v === 'number') x.v = round(x.v);
         if (typeof x.ear === 'number') x.ear = round(x.ear);
-        batch.push(x);
+        (restart && FROM_PULSE.has(x.ch) ? held : batch).push(x);
       }
       if (!off && t - lastRate >= 1000) {
         lastRate = t;
         const { hr, br } = gen.rates();
-        batch.push({ ch: 'pulse', t, v: round(hr), stable: true, conf: 90 });
+        if (!restart) batch.push({ ch: 'pulse', t, v: round(hr), stable: true, conf: 90 });
         batch.push({ ch: 'brate', t, v: round(br), stable: true, conf: 90 });
       }
     }
-    onValidation?.(lost(now) ? { t: now, code: 1, hint: 'Simulated: face not found.' } : { t: now, code: 0, hint: '' });
+    onValidation?.(lost(now) ? { t: now, code: 1, hint: 'Simulated: face not found.' } : during(warns, now) ? { t: now, code: 7, hint: 'Simulated: place more of the chest in view.' } : { t: now, code: 0, hint: '' });
     if (batch.length) onSamples(batch);
   }, 100);
 
@@ -54,10 +64,10 @@ export function startSimulated({ truth, seed = 1, drops = [], fail = null, onSam
 }
 
 // "120-140,300-310" -> [{ from: 120, to: 140 }, { from: 300, to: 310 }]
-export function parseDrops(text) {
+export function parseDrops(text, name = 'SIM_DROP') {
   return String(text ?? '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => {
     const m = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(x);
-    if (!m || Number(m[2]) <= Number(m[1])) throw new Error(`SIM_DROP: "${x}" is not from-to in seconds`);
+    if (!m || Number(m[2]) <= Number(m[1])) throw new Error(`${name}: "${x}" is not from-to in seconds`);
     return { from: Number(m[1]), to: Number(m[2]) };
   });
 }

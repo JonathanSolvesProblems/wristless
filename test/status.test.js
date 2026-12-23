@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdWords, healthy, standing, endsReading, sdkStopped, cannotStart, SAID_MS } from '../src/status.js';
+import { holdWords, healthy, note, onlyPulse, settleHint, standing, endsReading, sdkStopped, cannotStart, SAID_MS, GONE_MS, PULSE_LATE_MS } from '../src/status.js';
 
 const now = 1_000_000;
 const flowing = { ap: now - 100, chest: now - 100 };
@@ -27,10 +27,48 @@ test('the hold names what is missing, and says when it is back', () => {
   assert.deepEqual(holdWords({ arrival: silent, ...none }, now, false), { lost: 'page', hint: '' });
 });
 
-test('a warning that flickers with every frame stands until it has been quiet for a moment', () => {
-  const blip = said(7, 'Place more of the chest in view.', SAID_MS - 1);
-  assert.equal(healthy({ arrival: flowing, trouble: blip }, now), false);
-  assert.equal(healthy({ arrival: flowing, trouble: { ...blip, at: now - SAID_MS - 1 } }, now), true);
+// the SDK's reports, one every 33 ms, as [code, how many]; what I make of them at the end
+const reports = (...runs) => {
+  const all = runs.flatMap(([code, n]) => Array(n).fill(code));
+  return all.reduce((t, code, k) => note(t, { code, hint: 'x' }, now - (all.length - 1 - k) * 33), null);
+};
+
+test('a warning about the chest never costs a card while the traces go on', () => {
+  // as in my first live run: on and off for half a minute, then for three seconds without a break
+  assert.equal(healthy({ arrival: flowing, trouble: reports([7, 1]) }, now), true);
+  assert.equal(healthy({ arrival: flowing, trouble: reports([7, 9], [0, 4], [7, 200]) }, now), true);
+  // once a trace has stopped the card is lost, warning or no warning
+  assert.equal(healthy({ arrival: { ...flowing, ap: now - GONE_MS }, trouble: null }, now), false);
+  assert.equal(healthy({ arrival: { ...flowing, chest: now - GONE_MS }, trouble: null }, now), false);
+});
+
+test('a warning about the face counts once it has lasted, not when it flickers', () => {
+  for (const code of [1, 2, 17]) {
+    assert.equal(healthy({ arrival: flowing, trouble: reports([code, 80]) }, now), true, 'two and a half seconds');
+    assert.equal(healthy({ arrival: flowing, trouble: reports([code, 100]) }, now), false, 'over three');
+    assert.equal(healthy({ arrival: flowing, trouble: reports([code, 90], [0, 1], [code, 90]) }, now), true, 'one report without it starts the count again');
+    assert.equal(healthy({ arrival: flowing, trouble: reports([code, 100], [0, 1]) }, now), true, 'over');
+  }
+  // the SDK said "no face" once, then nothing at all
+  assert.equal(healthy({ arrival: flowing, trouble: note(null, { code: 1 }, now - GONE_MS) }, now), false);
+});
+
+test('the cards can go on without the pulse, never without the breathing or the face', () => {
+  const noHeart = { ap: 0, chest: now - 100 };
+  assert.equal(onlyPulse({ arrival: noHeart, trouble: null }, now), true);
+  assert.equal(onlyPulse({ arrival: silent, trouble: null }, now), false);
+  assert.equal(onlyPulse({ arrival: noHeart, trouble: reports([1, 100]) }, now), false);
+  assert.equal(healthy({ arrival: noHeart, trouble: null, noPulse: true }, now), true);
+  assert.equal(healthy({ arrival: silent, trouble: null, noPulse: true }, now), false);
+  assert.equal(healthy({ arrival: noHeart, trouble: reports([1, 100]), noPulse: true }, now), false);
+  assert.deepEqual(holdWords({ arrival: noHeart, trouble: null, said: null, noPulse: true }, now), { lost: 'without', hint: '' });
+});
+
+test('before the first card, a pulse that is late gets a reason', () => {
+  const s = { arrival: { chest: now }, startedAt: now - PULSE_LATE_MS };
+  assert.match(settleHint(s, now), /fifteen seconds without a break/);
+  assert.equal(settleHint({ ...s, startedAt: now - PULSE_LATE_MS + 1 }, now), '');
+  assert.equal(settleHint({ ...s, arrival: flowing }, now), '');
 });
 
 test('a complaint stands for as long as the SDK says nothing after it', () => {

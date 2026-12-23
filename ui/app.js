@@ -627,6 +627,7 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   $('voids').replaceChildren(...(voids ?? []).map((v) => {
     const li = document.createElement('li'); li.textContent = `Pass ${seriesOf(v.i) ?? '?'}, ${byId(v.card).name}: not counted (${v.why.join(', ')}).`; return li;
   }));
+  if (sheet?.noPulse) { const li = document.createElement('li'); li.textContent = third(`Your pulse kept stopping, so from ${sheet.noPulse} on the cards no longer waited for it. Some are read without it.`); $('voids').append(li); }
   show('answer');
   requestAnimationFrame(() => { paintMoment({ animate: true }); armSheet(); });
   if (LIBRARY) {
@@ -733,12 +734,15 @@ const LOST = {
   breath: 'I lost your breathing for a moment.',
   both: 'I lost your heartbeat and your breathing for a moment.',
   back: 'I have you again. Stay like that.',
+  without: "I'll go on without your pulse. I still have your breathing.",
 };
 // asked again twice a second while the cards wait, so it follows what the player does about it
 function holdSay(ev) {
   $('hold-what').textContent = LOST[ev.lost] ?? LOST.heart;
   $('hold-hint').textContent = ev.hint || '';
-  $('hold-next').textContent = ev.lost === 'back' ? 'The next card comes in a moment.' : 'The next card waits until I can read you again.';
+  $('hold-next').textContent = ev.lost === 'back' || ev.lost === 'without' ? 'The next card comes in a moment.'
+    : ev.lost === 'breath' || ev.lost === 'page' ? 'The next card waits until I can read you again.'
+      : 'The next card waits until I can read you again. Your pulse can take fifteen seconds to come back.';
 }
 // the two rates the SDK gives while I learn your normal, said plainly, never judged
 function showRates(ev) {
@@ -781,7 +785,7 @@ function onEvent(ev) {
     case 'advice': holdSay(ev); break;
     case 'resume': $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = ''; break;
     case 'progress': setProgress(ev.of, $('progress').querySelectorAll('.done').length, ev.series); break;
-    case 'validation': $('hint').textContent = ev.code === 0 ? '' : (ev.hint || ''); pen('face', ev.code === 1 ? false : SEES_YOU.has(ev.code) || pens.face); break;
+    case 'validation': $('hint').textContent = ev.hint || ''; pen('face', ev.code === 1 ? false : SEES_YOU.has(ev.code) || pens.face); break;
     case 'live':
       pens.heart = (ev.ap?.length ?? 0) > 10;
       pens.breath = (ev.chest?.length ?? 0) > 10;
@@ -818,7 +822,9 @@ function onEvent(ev) {
       break;
     }
     case 'answer': renderAnswer({ ...ev, truth: null }); break;
-    case 'aborted': $('intro-msg').textContent = ({ 'stopped by player': 'You stopped the reading.', 'server stopped': 'I was shut down before the reading ended.', 'page closed': 'The page was closed, so I turned the camera off and stopped.' })[ev.reason] ?? `I stopped the reading. ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); $('consent').checked = false; show('intro'); showKept(); $('intro-msg').scrollIntoView({ block: 'center' }); break;
+    case 'aborted':
+      if (ev.late && new URLSearchParams(location.search).has('reading')) break; // it came to open a saved one
+      $('intro-msg').textContent = ({ 'stopped by player': 'You stopped the reading.', 'server stopped': 'I was shut down before the reading ended.', 'page closed': 'The page was closed, so I turned the camera off and stopped.' })[ev.reason] ?? `I stopped the reading. ${ev.reason}`; $('start').disabled = false; stoppedId = ev.id ?? null; $('erase-stopped').classList.toggle('hidden', !stoppedId); $('consent').checked = false; show('intro'); showKept(); $('intro-msg').scrollIntoView({ block: 'center' }); break;
     case 'sdkError': sdkNote(`The camera reader reported a problem (error ${ev.code}): ${ev.message}`); break;
     default: break;
   }

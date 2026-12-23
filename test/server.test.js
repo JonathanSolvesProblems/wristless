@@ -4,6 +4,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -18,10 +19,21 @@ const FAKE_SDK = preload(`return { url: ${JSON.stringify(pathToFileURL(path.join
 fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true });
 const dir = path.relative(ROOT, fs.mkdtempSync(path.join(ROOT, 'tmp/server-test-')));
 const running = [];
+// the numbers below only tell the tests' servers apart; each one gets a port that is free right now
+const real = new Map();
+{
+  const held = [];
+  for (let n = 4785; n < 4800; n++) {
+    const h = net.createServer();
+    await new Promise((res, rej) => { h.on('error', rej); h.listen(0, '127.0.0.1', res); });
+    real.set(n, h.address().port); held.push(h);
+  }
+  await Promise.all(held.map((h) => new Promise((res) => h.close(res))));
+}
 after(() => { for (const p of running) p.kill(); fs.rmSync(path.join(ROOT, dir), { recursive: true, force: true }); });
 
 function serve(port, { env = {}, args = ['--simulate'], sdk = NO_SDK } = {}) {
-  const p = spawn(process.execPath, ['--import', sdk, 'server.js', ...args], { cwd: ROOT, env: { ...process.env, SIMULATE: '', PRESAGE_API_KEY: '', NO_OPEN: '1', PORT: String(port), READINGS_DIR: `${dir}/${port}`, ...env } });
+  const p = spawn(process.execPath, ['--import', sdk, 'server.js', ...args], { cwd: ROOT, env: { ...process.env, SIMULATE: '', PRESAGE_API_KEY: '', NO_OPEN: '1', PORT: String(real.get(port)), READINGS_DIR: `${dir}/${port}`, ...env } });
   running.push(p);
   let out = '';
   p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
@@ -33,7 +45,7 @@ const live = (port, plan) => serve(port, { args: [], sdk: FAKE_SDK, env: { PRESA
 
 function ask(port, address, body) {
   return new Promise((res, rej) => {
-    const r = http.request({ host: '127.0.0.1', port, path: address, method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {} }, (m) => {
+    const r = http.request({ host: '127.0.0.1', port: real.get(port), path: address, method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {} }, (m) => {
       let d = ''; m.on('data', (c) => { d += c; }); m.on('end', () => res({ status: m.statusCode, body: d }));
     });
     r.on('error', rej); r.end(body ? JSON.stringify(body) : undefined);
@@ -48,7 +60,7 @@ async function up(port) {
 // the player's page: every event it is sent, and a promise for the next one that fits
 function page(port) {
   const events = [], waiting = [];
-  const r = http.get({ host: '127.0.0.1', port, path: '/api/events' }, (m) => {
+  const r = http.get({ host: '127.0.0.1', port: real.get(port), path: '/api/events' }, (m) => {
     let buf = '';
     m.on('data', (d) => {
       buf += d;
@@ -153,9 +165,19 @@ test('a camera that never opened is not called one that stopped', async () => {
   assert.equal((await json(4789, '/api/config')).busy, false);
 });
 
+test('a reading that stopped with no page open tells the next page, once', async () => {
+  serve(4798); await up(4798);
+  const { id } = await json(4798, '/api/start', { consent: true });
+  await ask(4798, '/api/abort', {});
+  const back = page(4798), said = await back.next((e) => e.type === 'aborted');
+  assert.deepEqual([said.id, said.reason, said.late], [id, 'stopped by player', true]);
+  const again = page(4798); await again.next((e) => e.type === 'program'); await wait(300);
+  assert.ok(!again.events.some((e) => e.type === 'aborted'), 'the page after that begins with the start screen');
+});
+
 test('a page whose connection drops tries again well before it says I was switched off', async () => {
   serve(4787); await up(4787);
-  const first = await new Promise((res, rej) => { const r = http.get({ host: '127.0.0.1', port: 4787, path: '/api/events' }, (m) => m.once('data', (d) => { res(String(d)); r.destroy(); })); r.on('error', rej); });
+  const first = await new Promise((res, rej) => { const r = http.get({ host: '127.0.0.1', port: real.get(4787), path: '/api/events' }, (m) => m.once('data', (d) => { res(String(d)); r.destroy(); })); r.on('error', rej); });
   const retry = Number(first.match(/^retry: (\d+)$/m)?.[1]);
   const gone = Number(fs.readFileSync(path.join(ROOT, 'ui/app.js'), 'utf8').match(/const GONE_MS = (\d+)/)[1]);
   assert.ok(retry > 0 && retry * 2 <= gone, `Firefox waits 5 s by itself, the page gives up after ${gone} ms, and I asked for ${retry}`);

@@ -118,7 +118,9 @@ function writeIndex(without = []) {
   fs.writeFileSync(path.join(LIB, 'index.json'), JSON.stringify({ cards: CARDS, buffer: BUFFER, timing: TIMING, readings }, null, 1));
 }
 
-// the ids of the graded readings that score differently from what I said live: none, if all is well
+// the ids of the graded readings that score differently from what I said live: none, if all is well.
+// GitHub keeps a build's log long after a reading is taken back, so there it says no more than totals.
+const PUBLIC_LOG = !!process.env.GITHUB_ACTIONS;
 function check() {
   const files = listLibrary();
   const rows = [], failed = [];
@@ -137,7 +139,7 @@ function check() {
       rescored: r.guess, agrees, settledAfter: view.went ? settledAfter(view.went.map((guess) => ({ guess }))) : null, wentAgrees,
       bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, r.bySignal[k] === truth])),
     });
-    console.log(`${agrees && wentAgrees ? 'same' : data.frozen ? 'DIFF' : 'diff'}  ${view.id} ${view.date}  wrote ${truth}, I said ${data.live.guess}${agrees ? '' : `, re-scored now ${r.guess}`}${wentAgrees ? '' : ', and the card-by-card scores differ'}${data.frozen ? '' : '  (pilot, before the freeze)'}`);
+    if (!PUBLIC_LOG) console.log(`${agrees && wentAgrees ? 'same' : data.frozen ? 'DIFF' : 'diff'}  ${view.id} ${view.date}  wrote ${truth}, I said ${data.live.guess}${agrees ? '' : `, re-scored now ${r.guess}`}${wentAgrees ? '' : ', and the card-by-card scores differ'}${data.frozen ? '' : '  (pilot, before the freeze)'}`);
   }
   const n = rows.length, count = (fn) => rows.filter(fn).length;
   const graded = rows.filter((r) => r.frozen);
@@ -154,7 +156,8 @@ function check() {
   const out = path.join(ownFolder ? path.join(ROOT, 'results') : LIB, 'library.json');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(summary, null, 1));
-  console.log(`\n${n} readings in the library (${graded.length} after the freeze). I named the card ${summary.all.hits} of ${n} times (chance ${summary.all.chance.hit.toFixed(1)}), top two ${summary.all.top2} (chance ${summary.all.chance.top2.toFixed(1)}). Re-scoring agrees on ${summary.rescoredAgree} of ${n}. Wrote ${path.relative(ROOT, out)}`);
+  if (PUBLIC_LOG) console.log(`${n} readings in the library, ${summary.rescoredAgree} score the same as they did live.`);
+  else console.log(`\n${n} readings in the library (${graded.length} after the freeze). I named the card ${summary.all.hits} of ${n} times (chance ${summary.all.chance.hit.toFixed(1)}), top two ${summary.all.top2} (chance ${summary.all.chance.top2.toFixed(1)}). Re-scoring agrees on ${summary.rescoredAgree} of ${n}. Wrote ${path.relative(ROOT, out)}`);
   if (failed.length) { console.error(`${failed.length} graded reading(s) re-score differently from what I said live: ${failed.join(', ')}`); process.exitCode = 1; }
   return failed;
 }

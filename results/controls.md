@@ -22,8 +22,10 @@ A planted reading's guess is not counted in the headline; it is reported here on
 
 Rule change for C5, 10 December 2026, still before any live reading. Head samples now also carry the eye opening from the face mesh (`eyeOpen` in `src/face.js`) and, when the mesh has iris points, the iris position. A pass is also void, reason "looked away", when the lids sit below 0.7 of the player's own median opening, in runs of 600 ms or more, for over 40% of the time the card is up (`EYES_DOWN` in `src/features.js`). Under this rule C5 is expected to pass. The three numbers were meant to be re-checked on pilot readings before the `reading-freeze` tag. Changed 22 December 2026: the scoring, these numbers included, is frozen before any live reading instead. If live readings show that something has to change, the change is written here, the tag is made again at that moment, and every reading before it counts as pilot.
 
+Change to the "signal lost" rule, 23 December 2026, still before any live reading. The rules above are unchanged. A card is also set aside when the signals are lost while it is up or in the nine seconds after. Until now any warning about the face or chest counted as that for a second and a half, even while every trace went on. From now on the traces decide: no pulse waveform or no chest trace for 3 s, or a warning about the face that stands for 3 s without a break. Once the cards have waited a minute in all for the pulse alone, a missing pulse no longer sets a card aside: that card is scored on its other signals. Why: `results/sdk-notes.md`. The score itself (`src/features.js`, `src/reader.js`, `src/protocol.js`) has not changed, but this rule decides which cards it sees, so the tag `reading-freeze` was made again at this change.
+
 ## Results
 
-None run on a person yet (22 December 2026). The same rules are tested on simulated readings in `test/reader.test.js`: talking (C1), a glance down with the eyes only (C5), and ordinary blinking that must void nothing (C4).
+None run on a person yet (23 December 2026). The same rules are tested on simulated readings in `test/reader.test.js`: talking (C1), a glance down with the eyes only (C5), and ordinary blinking that must void nothing (C4).
 
 (added after each run, with its date)

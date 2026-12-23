@@ -95,9 +95,9 @@ function clause(lead, row, others) {
 
 /**
  * Build the sheet for a finished reading.
- * @param {{samples: object[], presentations: object[], rows: object[], guess: string|null, weights?: object}} a
+ * @param {{samples: object[], presentations: object[], rows: object[], guess: string|null, weights?: object, noPulseAt?: number}} a
  */
-export function buildSheet({ samples, presentations, rows, guess, weights = WEIGHTS }) {
+export function buildSheet({ samples, presentations, rows, guess, weights = WEIGHTS, noPulseAt = null }) {
   const by = channels(samples);
   const ctx = readingContext(by);
   const shown = presentations.filter((p) => p && Number.isFinite(p.shownAt)).sort((a, b) => a.shownAt - b.shownAt);
@@ -145,5 +145,6 @@ export function buildSheet({ samples, presentations, rows, guess, weights = WEIG
       };
     }
   }
-  return { passes, tell, binMs: BIN_MS, breath: breathCh };
+  // noPulse: when, on the sheet's clock, the cards stopped waiting for a pulse that kept stopping
+  return { passes, tell, binMs: BIN_MS, breath: breathCh, ...(noPulseAt ? { noPulse: clock(noPulseAt - start) } : {}) };
 }

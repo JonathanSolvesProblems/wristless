@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { buildSheet } from './sheet.js';
 
 export function publicView(s, { library = false } = {}) {
-  const sheet = s.sheet ?? buildSheet({ samples: s.samples, presentations: (s.presentations ?? []).filter(Boolean), rows: s.rows ?? [], guess: s.answer.guess });
+  const sheet = s.sheet ?? buildSheet({ samples: s.samples, presentations: (s.presentations ?? []).filter(Boolean), rows: s.rows ?? [], guess: s.answer.guess, noPulseAt: s.noPulseAt });
   const player = library ? (s.share?.withName ? s.player || null : null) : s.player || null;
   if (library && !/^[0-9a-f]{10}$/.test(s.libraryId ?? '')) throw new Error(`Reading ${s.id} has no library id; share it again from the reveal.`);
   return {

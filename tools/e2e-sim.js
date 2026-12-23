@@ -1,6 +1,6 @@
 // End-to-end check of the server path a live reading takes, on the simulated sensor.
 //
-//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--fail 4@card19] [--port 4799]
+//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--warn 60-61,90-91] [--fail 4@card19] [--port 4799]
 //
 // Starts server.js with SIMULATE=1, opens the event stream as the page does, starts a
 // reading, reports each card as shown (as the page does), waits for the answer, checks the
@@ -17,7 +17,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const TRUTH = arg('truth', 'QH');
 const SEED = arg('seed', '7');
-const DROP = arg('drop', '70-80');
+const WARN = arg('warn', ''); // warnings about the chest: they cost the pulse, never the breathing
+const DROP = arg('drop', WARN ? '' : '70-80');
 const PORT = Number(arg('port', '4799'));
 const FAIL = arg('fail', ''); // an SDK error that ends its session, timed to land on the last card
 const NAME = `sim-e2e-${PORT}`; // two runs on two ports can go side by side
@@ -47,7 +48,7 @@ function request(method, p, body) {
 fs.rmSync(path.join(ROOT, DIR), { recursive: true, force: true }); // one reading per run, so the summary holds only it
 const server = spawn(process.execPath, ['server.js'], {
   cwd: ROOT,
-  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, SIM_FAIL: FAIL, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
+  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, SIM_WARN: WARN, SIM_FAIL: FAIL, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOut = '';
@@ -152,7 +153,13 @@ try {
     const last = before.presentations.filter(Boolean).at(-1), code = Number(FAIL.split('@')[0]);
     check('an SDK that dies on the last card costs that card, not the reading', before.errors.some((e) => e.code === code) && !before.aborted && last.interrupted && answer.voids.some((v) => v.i === last.i && v.why.includes('signal lost')), `answered ${((before.answer.savedAt - last.sentAt) / 1000).toFixed(1)} s after the last card`);
   }
-  if (events.some((e) => e.type === 'hold')) {
+  if (WARN) {
+    const shown = before.presentations.filter(Boolean), cut = shown.filter((p) => p.interrupted), waited = Math.round(before.pulseWaited / 1000);
+    const said = events.filter((e) => e.type === 'hold' || e.type === 'advice').map((e) => e.lost);
+    check('the cards waited for the pulse, a minute at most in all', cut.length > 0 && waited > 0 && waited <= 61 && !said.includes('breath') && !said.includes('both'), `${shown.length} cards, ${cut.length} shown again, ${(before.holds ?? []).length} holds, ${waited} s waiting for the pulse, ${((before.answer.savedAt - before.startedAt) / 60000).toFixed(1)} min in all`);
+    check('once the minute is up they go on without it, and the reveal says so', before.noPulse === (waited >= 60) && !!before.sheet.noPulse === before.noPulse && said.includes('without') === before.noPulse && !cut.some((p) => before.noPulseAt && p.sentAt > before.noPulseAt), `${before.sheet.noPulse ? `from ${before.sheet.noPulse}` : 'the minute was not used up'}`);
+  }
+  if (DROP && events.some((e) => e.type === 'hold')) {
     const told = events.filter((e) => e.type === 'hold' || e.type === 'advice');
     const last = told.at(-1);
     check('the hold says what is missing, then that it is back, before the cards go on', told[0].lost === 'face' && /face not found/.test(told[0].hint) && last.lost === 'back' && !last.hint, told.map((e) => e.lost).join(' > '));
