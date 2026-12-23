@@ -1,0 +1,19 @@
+319 stretches of 335 s from 9 people. Chance: 17%.
+
+The heart slows by up to 2 beats a minute, beats are timed 40 ms off. Compared with
+  the 3 s before it (as it was)      the true card 30% of the time
+  the 12 s before it                 the true card 38% of the time
+  nothing                            the true card 45% of the time
+  12 s before and 12 s after (now)   the true card 44% of the time
+
+The heart slows by up to 3 beats a minute, beats are timed 80 ms off. Compared with
+  the 3 s before it (as it was)      the true card 28% of the time
+  the 12 s before it                 the true card 38% of the time
+  nothing                            the true card 46% of the time
+  12 s before and 12 s after (now)   the true card 44% of the time
+
+The heart slows by up to 3 beats a minute, beats are timed 80 ms off, and it falls by 10 over the reading. Compared with
+  the 3 s before it (as it was)      the true card 32% of the time
+  the 12 s before it                 the true card 39% of the time
+  nothing                            the true card 43% of the time
+  12 s before and 12 s after (now)   the true card 46% of the time

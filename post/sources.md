@@ -34,6 +34,8 @@ Every quote and number Wristless's post, video and app use, with where it was re
 - Peth, J., Kim, J. S. C., & Gamer, M. (2013). *International Journal of Psychophysiology*, 88, 96–103. https://pubmed.ncbi.nlm.nih.gov/23511446/ : "... accompanied by a reduced blink rate."
 - Fukuda, K. (2001). *International Journal of Psychophysiology*, 40, 239–245. https://pubmed.ncbi.nlm.nih.gov/11228351/ : "the blink rate pattern discriminated between relevant and irrelevant stimuli" (video-based blink measurement).
 
+- Irurzun, I. M., Garavaglia, L., Defeo, M. M., & Thomas Mailland, J. (2021). RR interval time series from healthy subjects (version 1.0.0). PhysioNet. https://doi.org/10.13026/51yd-d219 : the beat-to-beat recordings I used to choose what the heart is compared with (`tools/heart.js`), nine adults, aged 24 to 55.
+
 ## Prior art: the card test, and camera versions
 
 - Barland, G. H. (1978). *Polygraph*, 7(3). https://polygraph.org/docs/polygraph_1978_073.pdf : "the number test, also known as the stimulation test, stim test, or card test ... In other variations the examiner genuinely does not know what number the subject picked."

@@ -36,6 +36,7 @@ let frozenAt = null;
 let lastSeries = null;
 let count = 0;       // the cards that count so far, the warm-up left out: what the table writes beside its call
 let holding = false;
+let ending = {};     // the reading on the chart, once it is over: { id, needed, guess, card }
 let sayTimer = 0;
 const range = { chest: null, ap: null, skin: null };
 let frame = 0;
@@ -49,7 +50,17 @@ const byId = (id) => (id === config.buffer.id ? config.buffer : config.cards.fin
 function say(text) { if ($('watch-status').textContent !== text) $('watch-status').textContent = text; }
 function passLine(series) { return series ? `Card ${count}, in pass ${series} of ${passes}. Their card is one of these marks.` : SAY.warm; }
 
+// The race, settled as far as I know it: how many cards I needed, then whose card it was
+function sayEnding() {
+  const { needed, guess, card } = ending;
+  const race = needed === 1 ? 'I never changed my mind after the first card' : needed ? `From card ${needed} on I never changed my mind` : '';
+  if (!card) say(race ? `${race}. Did any of you call it sooner?` : SAY.answer);
+  else if (card !== guess) say(`I said the ${byId(guess).name}. It was the ${byId(card).name}. Did any of you call that?`);
+  else say(`It was the ${byId(card).name}. ${race ? `${race}. Did any of you call it sooner?` : ''}`.trim());
+}
+
 function reset() {
+  ending = {};
   for (const k of Object.keys(tr)) tr[k] = [];
   for (const k of Object.keys(range)) range[k] = null;
   marks = []; holds = []; frozenAt = null; lastSeries = null; holding = false; count = 0;
@@ -57,24 +68,31 @@ function reset() {
   $('watch-rate').textContent = '';
 }
 
+// The chart runs on the reading's clock, which every 'live' line tells me. It is counted here on
+// the page's steady clock, so a correction of the computer's clock never shifts the cards on it.
+let skew = Date.now() - performance.now();
+const clock = () => performance.now() + skew;
+function keepTime(now) { if (Number.isFinite(now) && Math.abs(now - clock()) > 250) skew = now - performance.now(); }
+
 // each 'live' line carries the last few seconds; join them into one record without repeats
 function take(key, pts) {
   const a = tr[key];
   const last = a.length ? a[a.length - 1][0] : -Infinity;
   for (const p of pts ?? []) if (p[0] > last) a.push(p);
-  const cut = Date.now() - KEEP_MS;
+  const cut = clock() - KEEP_MS;
   let i = 0; while (i < a.length && a[i][0] < cut) i++;
   if (i) a.splice(0, i);
 }
 
 // a reconnect replays the hold, so a hold is opened once and every open one is closed together
-function closeHolds() { for (const hd of holds) if (hd.to == null) hd.to = Date.now(); holding = false; }
+function closeHolds() { for (const hd of holds) if (hd.to == null) hd.to = clock(); holding = false; }
 
 function onEvent(ev) {
   switch (ev.type) {
     case 'settle': reset(); state = 'settle'; say(SAY.settle); break;
     case 'live':
       if (state === 'idle') { state = 'settle'; say(SAY.settle); }
+      keepTime(ev.now);
       take('chest', ev.chest); take('ap', ev.ap); take('skin', ev.skin);
       $('watch-rate').textContent = ev.pulse && ev.pulse.conf >= 50 ? `${Math.round(ev.pulse.v)} beats a minute` : '';
       break;
@@ -91,7 +109,7 @@ function onEvent(ev) {
     case 'card': {
       state = 'reading';
       closeHolds();
-      marks.push({ t: Date.now(), card: ev.card, series: ev.series });
+      marks.push({ t: clock(), card: ev.card, series: ev.series });
       if (ev.series > 0) count++;
       lastSeries = ev.series; say(passLine(ev.series));
       $('watch-card').replaceChildren(cardEl(byId(ev.card), 'small'));
@@ -99,7 +117,7 @@ function onEvent(ev) {
     }
     case 'blank': $('watch-card').replaceChildren(); break;
     case 'hold':
-      if (!holds.some((hd) => hd.to == null)) holds.push({ from: Date.now(), to: null });
+      if (!holds.some((hd) => hd.to == null)) holds.push({ from: clock(), to: null });
       holding = true; say(SAY.hold); $('watch-card').replaceChildren();
       break;
     case 'resume': closeHolds(); say(passLine(lastSeries ?? 0)); break;
@@ -108,9 +126,11 @@ function onEvent(ev) {
       clearTimeout(sayTimer);
       sayTimer = setTimeout(() => { if (state === 'reading' && !holding) say(passLine(lastSeries ?? 0)); }, 3500);
       break;
-    case 'answer': state = 'done'; frozenAt = Date.now(); closeHolds(); say(ev.guess ? SAY.answer : SAY.unread); $('watch-card').replaceChildren(); break;
-    case 'needed': if (state === 'done' && ev.cards) say(`${ev.cards === 1 ? 'I never changed my mind after the first card' : `From card ${ev.cards} on I never changed my mind`}. Did any of you call it sooner?`); break;
-    case 'aborted': state = 'done'; frozenAt = Date.now(); closeHolds(); say(SAY.stopped); $('watch-card').replaceChildren(); break;
+    case 'answer': state = 'done'; frozenAt = clock(); closeHolds(); ending = { id: ev.id }; say(ev.guess ? SAY.answer : SAY.unread); $('watch-card').replaceChildren(); break;
+    case 'needed': if (state === 'done' && ev.cards && ev.id === ending.id) { ending.needed = ev.cards; sayEnding(); } break;
+    // the player told their card
+    case 'told': if (state === 'done' && ev.id === ending.id) { ending.guess = ev.guess; ending.card = ev.card; sayEnding(); } break;
+    case 'aborted': state = 'done'; frozenAt = clock(); closeHolds(); say(SAY.stopped); $('watch-card').replaceChildren(); break;
     // the player erased a reading: whatever this screen still shows of them goes too
     case 'erased': if (state === 'done' || state === 'idle') { reset(); state = 'idle'; say(SAY.erased); } break;
     default: break;
@@ -157,7 +177,7 @@ function draw() {
   g.fillStyle = paper; g.fillRect(0, 0, cssW, cssH);
   const narrow = cssW < 560;
   const L = narrow ? 8 : 14, labelH = narrow ? 30 : 36;
-  const t1 = (frozenAt ?? Date.now()) - LAG_MS;
+  const t1 = (frozenAt ?? clock()) - LAG_MS;
   const t0 = t1 - ((cssW - L) / PX_PER_S) * 1000;
   const xOf = (t) => L + (t - t0) * PX_PER_S / 1000;
   const top = labelH, bot = cssH - 10, h = bot - top;
@@ -235,7 +255,7 @@ async function init() {
   };
   // the program was closed or crashed: stop the paper and say so, and begin afresh when it is back
   let timer = 0, gone = false;
-  es.onerror = () => { timer ||= setTimeout(() => { gone = true; if (state !== 'done') { state = 'done'; frozenAt = Date.now(); closeHolds(); } clearTimeout(sayTimer); say(SAY.off); $('watch-card').replaceChildren(); $('watch-rate').textContent = ''; }, 4000); };
+  es.onerror = () => { timer ||= setTimeout(() => { gone = true; if (state !== 'done') { state = 'done'; frozenAt = clock(); closeHolds(); } clearTimeout(sayTimer); say(SAY.off); $('watch-card').replaceChildren(); $('watch-rate').textContent = ''; }, 4000); };
   es.onopen = () => { clearTimeout(timer); timer = 0; if (gone) location.reload(); };
   loop();
 }

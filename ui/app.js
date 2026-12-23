@@ -88,10 +88,10 @@ function drawDrum(ctx, tex, { cx, R, top, bot, uPen, shade = 1, rims = 1, dpr = 
 const KYMO = { w: 620, cx: 181, R: 113, top: 102, bot: 455, pen: [294, 281], float: [475, 249] };
 const drum = (() => {
   const SECS_PER_TURN = 18, DELAY = 1500, KEEP = 14000;
-  // skew: the samples' clock minus this page's clock, fixed on the first samples so the drum
+  // skew: the samples' clock minus this page's steady clock, fixed on the first samples so the drum
   // keeps one constant speed; the brush runs DELAY behind the newest sample.
   let canvas, ctx, tex, tctx, raf = 0, t0 = 0, C = 0, s = 1, last = null, queue = [], hist = { ap: [], chest: [] }, range = {}, skew = null;
-  const clock = () => Date.now() + (skew ?? 0);
+  const clock = () => performance.now() + (skew ?? 0);
   const geom = () => ({ cx: KYMO.cx * s, R: KYMO.R * s, top: (KYMO.top + 4) * s, bot: (KYMO.bot - 4) * s, penY: KYMO.pen[1] * s });
   function setup() {
     canvas = $('drum'); ctx = canvas.getContext('2d');
@@ -148,7 +148,7 @@ const drum = (() => {
       if (!raf) return;
       const ts = ['ap', 'chest'].flatMap((ch) => (ev[ch] ?? []).map((p) => p[0]));
       if (!ts.length) return;
-      const newest = Math.max(...ts), oldest = Math.min(...ts), sk = newest - Date.now();
+      const newest = Math.max(...ts), oldest = Math.min(...ts), sk = newest - performance.now();
       if (skew == null || Math.abs(sk - skew) > 4000) { skew = sk; t0 = oldest; queue = []; last = null; tctx.clearRect(0, 0, tex.width, tex.height); }
       for (const ch of ['ap', 'chest']) {
         const h = hist[ch], lastT = h.length ? h[h.length - 1][0] : -Infinity;
@@ -527,6 +527,7 @@ async function eraseStopped() {
     await post('/api/erase', { id: stoppedId });
     stoppedId = null;
     $('erase-stopped').classList.add('hidden');
+    $('player').value = '';
     showKept();
     $('intro-msg').textContent = 'Erased. Nothing from that reading is left on this laptop but the time it started.';
   } catch (e) { $('intro-msg').textContent = e.message; }
@@ -571,7 +572,7 @@ function keptRow(r) {
 // ---------- the reveal ----------
 // When the first card leads the second by less than this, in standard deviations, I say I'm torn.
 // Set on simulated readings on 23 December 2026, before any live one (tools/torn.js): with no
-// reaction or a faint one, a card named by less was right about 1 time in 4, by more about 3 in 4.
+// reaction or a faint one, a card named by less was right about 1 time in 3, by more about 4 in 5.
 const TORN = 0.2;
 function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, copied, went, visitor }) {
   readingId = id;
@@ -816,9 +817,8 @@ function onEvent(ev) {
       $('slot').replaceChildren(cardEl(byId(ev.card), 'big'));
       if (ev.of && ev.of !== total) setProgress(ev.of, ev.i);
       $('progress').children[ev.i]?.classList.add('done');
-      // report when the card actually reached the screen (two frames after insertion), on the
-      // wall clock the server also reads: the page's own performance clock drifts from it after
-      // the laptop sleeps
+      // report when the card actually reached the screen (two frames after insertion). The server
+      // checks this time against its own clock, in case the computer's was corrected since it began
       // a tab in the background never says so: I show that card again later
       requestAnimationFrame(() => requestAnimationFrame(() => { if (document.visibilityState === 'visible') post('/api/shown', { i: ev.i, t: Date.now() }).catch(() => {}); }));
       break;

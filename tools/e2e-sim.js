@@ -1,6 +1,6 @@
 // End-to-end check of the server path a live reading takes, on the simulated sensor.
 //
-//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--warn 60-61,90-91] [--fail 4@card19] [--port 4799]
+//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--warn 60-61,90-91] [--fail 4@card19] [--clock 200:5700] [--port 4799]
 //
 // Starts server.js with SIMULATE=1, opens the event stream as the page does, starts a
 // reading, reports each card as shown (as the page does), waits for the answer, checks the
@@ -21,6 +21,7 @@ const SEED = arg('seed', '7');
 const WARN = arg('warn', ''); // warnings about the chest: they cost the pulse, never the breathing
 const DROP = arg('drop', WARN ? '' : '70-80');
 const PORT = Number(arg('port', '4799'));
+const CLOCK = arg('clock', '200:5700'); // Windows corrected my clock by 5.7 s in the middle of this very run once: every run does it now
 const FAIL = arg('fail', ''); // an SDK error that ends its session, timed to land on the last card
 const NAME = `sim-e2e-${PORT}`; // two runs on two ports can go side by side
 const DIR = `tmp/${NAME}`;
@@ -28,8 +29,8 @@ const base = `http://127.0.0.1:${PORT}`;
 
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
-const t0 = Date.now();
-const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)} s] ${m}`);
+const t0 = performance.now();
+const log = (m) => console.log(`[${((performance.now() - t0) / 1000).toFixed(1).padStart(6)} s] ${m}`);
 
 // this run's one reading is a pilot before the git tag reading-freeze exists, graded after it
 const counted = (sum) => (sum.graded.readings ? sum.graded : sum.pilot);
@@ -49,7 +50,7 @@ function request(method, p, body) {
 fs.rmSync(path.join(ROOT, DIR), { recursive: true, force: true }); // one reading per run, so the summary holds only it
 const server = spawn(process.execPath, ['server.js'], {
   cwd: ROOT,
-  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, SIM_WARN: WARN, SIM_FAIL: FAIL, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
+  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, SIM_WARN: WARN, SIM_FAIL: FAIL, SIM_CLOCK: CLOCK, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOut = '';
@@ -72,7 +73,7 @@ try {
   check("the watchers' chart is served at /watch", page.status === 200 && page.body.includes('id="chart"'));
 
   // a watcher's screen, open the whole time: it sees every card and the skin trace, and never reports a card shown
-  const watched = { cards: 0, skin: 0, holds: [], erased: null, needed: null };
+  const watched = { cards: 0, skin: 0, holds: [], erased: null, needed: null, told: null };
   const watcher = http.get(`${base}/api/events?role=watch`, (r) => {
     let buf = '';
     r.on('data', (c) => {
@@ -87,6 +88,7 @@ try {
         else if (ev.type === 'hold') watched.holds.push(ev.lost);
         else if (ev.type === 'erased') watched.erased = ev.id;
         else if (ev.type === 'needed') watched.needed = ev.cards;
+        else if (ev.type === 'told') watched.told = ev;
       }
     });
   });
@@ -107,14 +109,14 @@ try {
           const ev = JSON.parse(chunk.slice(6));
           if (ev.type === 'live') continue;
           if (ev.type === 'validation') { if (ev.code === lastCode) continue; lastCode = ev.code; }
-          events.push({ ...ev, at: Date.now() });
+          events.push({ ...ev, at: Date.now(), heard: performance.now() });
           if (ev.type === 'card') {
             log(`card ${ev.i + 1} of ${ev.of}: ${ev.card} (pass ${ev.series})`);
-            // card 2 first gets a report from a "background tab", 5 s late, which must be ignored;
-            // every card then gets the right one, and a second copy of it, which must not replace it
-            const shown = () => request('POST', '/api/shown', { i: ev.i, t: Date.now() + 33 }).catch(() => {});
-            const late = ev.i === 1 ? request('POST', '/api/shown', { i: ev.i, t: Date.now() + 5000 }).catch(() => {}) : Promise.resolve();
-            late.then(shown).then(() => setTimeout(() => request('POST', '/api/shown', { i: ev.i, t: Date.now() + 900 }).catch(() => {}), 200));
+            // card 2 is first reported by a page whose clock runs 5 s ahead, which must not move it;
+            // every card then gets the right report, and a second copy, which must not replace it
+            const shown = () => request('POST', '/api/shown', { i: ev.i, t: Date.now() + 33 }).catch((e) => log(`the report for card ${ev.i + 1} did not get through: ${e.message}`));
+            const ahead = ev.i === 1 ? request('POST', '/api/shown', { i: ev.i, t: Date.now() + 5000 }).catch(() => {}) : Promise.resolve();
+            ahead.then(shown).then(() => setTimeout(() => request('POST', '/api/shown', { i: ev.i, t: Date.now() + 900 }).catch(() => {}), 200));
           } else if (ev.type === 'answer') { answer = ev; resolve(ev); } else if (ev.type === 'aborted') reject(new Error(`aborted: ${ev.reason}`));
           else if (ev.type !== 'blank') log(`${ev.type}${ev.hint ? `: ${ev.hint}` : ''}${ev.code != null ? ` ${ev.code}` : ''}`);
         }
@@ -140,7 +142,11 @@ try {
   check('three passes shown', passes.every((n) => n >= 6), `cards per pass ${passes.join(', ')}`);
   check('every card reported as shown', before.presentations.filter(Boolean).every((p) => Number.isFinite(p.shownAt) && p.shownAt > p.sentAt));
   const spread = before.presentations.filter(Boolean).map((p) => p.shownAt - p.sentAt);
-  check('late and repeated reports do not move a card', Math.max(...spread) < 400, `shown ${Math.min(...spread)} to ${Math.max(...spread)} ms after sending`);
+  if (CLOCK) { // the times I kept for the cards, against when they reached this page on a clock nobody corrects
+    const kept = before.presentations.filter(Boolean), off = kept.map((p, k) => Math.abs((p.sentAt - kept[0].sentAt) - (cards[k].heard - cards[0].heard)));
+    check("a correction of the computer's clock moves no card", kept.length === cards.length && Math.max(...off) < 200, `clock moved ${CLOCK.split(':')[1]} ms after ${CLOCK.split(':')[0]} s, cards by ${Math.round(Math.max(...off))} ms at most`);
+  }
+  check('wrong and repeated reports do not move a card', Math.max(...spread) < 400, `shown ${Math.min(...spread)} to ${Math.max(...spread)} ms after sending`);
   const logged = (before.log ?? []).map(([, e]) => e.type);
   // the sensor may report the face before the settle screen opens, so validations can come first
   check('the reading keeps its own event log for replay', logged.find((t) => t !== 'validation') === 'settle' && logged.includes('reading') && logged.filter((t) => t === 'card').length === before.presentations.filter(Boolean).length && !logged.includes('live'), `${logged.length} events`);
@@ -179,6 +185,8 @@ try {
   const truth = await request('POST', '/api/truth', { id, card: TRUTH });
   check('card entered', truth.status === 200, JSON.stringify(truth.body));
   const again = await request('POST', '/api/truth', { id, card: TRUTH });
+  for (let i = 0; i < 20 && !watched.told; i++) await new Promise((r) => setTimeout(r, 100));
+  check('the table hears which card it was', watched.told?.card === TRUTH && watched.told.guess === answer.guess && watched.told.id === id);
   check('card cannot be entered twice', again.status === 400, again.body.error);
   const after = JSON.parse(fs.readFileSync(file, 'utf8'));
   check('truth written after the answer', after.truth.at > after.answer.savedAt);

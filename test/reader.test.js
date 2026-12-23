@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { beats, lineLength, eyesDownMs, faceSeen, hzNow } from '../src/features.js';
+import { beats, lineLength, eyesDownMs, faceSeen, hzNow, channels, presentationFeatures } from '../src/features.js';
 import { eyeOpen } from '../src/face.js';
 import { read } from '../src/reader.js';
 import { CARDS } from '../src/protocol.js';
@@ -113,4 +113,35 @@ test('eyes-down time counts only runs longer than a blink', () => {
   const head = Array.from({ length: 120 }, (_, i) => ({ t: i * 33, ear: (i >= 10 && i < 15) || (i >= 60 && i < 90) ? 0.1 : 0.3 }));
   const ms = eyesDownMs(head, 0.21);
   assert.ok(ms > 900 && ms < 1000, `got ${ms}`);
+});
+
+test('a beat or two timed badly off the picture does not read as the heart slowing', () => {
+  // a steady 70 beats a minute, no card noticed; then the two beats just before a card come 120 ms early
+  const t0 = 1_000_000, steady = Array.from({ length: 60 }, (_, k) => ({ t: t0 - 30_000 + k * 857, ibi: 857 }));
+  const slowing = (bs) => presentationFeatures(channels([]), t0, { beats: bs, rates: {} }).values.heartSlowing;
+  assert.ok(Math.abs(slowing(steady)) < 0.01);
+  const k = steady.findLastIndex((b) => b.t < t0);
+  const early = steady.map((b, i) => (i === k || i === k - 1 ? { t: b.t - 120, ibi: i === k ? 857 : 737 } : i === k + 1 ? { ...b, ibi: 977 } : b));
+  assert.ok(Math.abs(slowing(early)) < 1.5, `read as ${slowing(early).toFixed(1)} beats a minute`);
+  // and a real slowing is still seen, with a heart that is also calming down over the minute
+  const calming = steady.map((b) => { const hr = 72 - ((b.t - t0) / 30_000) * 3 - (b.t > t0 + 1000 && b.t < t0 + 13_000 ? 4 : 0); return { t: b.t, ibi: 60000 / hr }; });
+  assert.ok(Math.abs(slowing(calming) - 4) < 0.5, `read as ${slowing(calming).toFixed(1)}`);
+});
+
+test('the sentence under the reveal says no more than the numbers do', () => {
+  const said = { any: 0, most: 0 };
+  for (let seed = 1; seed <= 60; seed++) {
+    // no reaction, or a faint one: this is where a card can lead a pass without topping any signal
+    const s = synth({ truth: CARDS[seed % 6].id, seed, effect: seed % 2 ? 0 : 0.1, noise: 1, irregular: true });
+    const r = read(s);
+    if (!r.guess) continue;
+    const { tell } = buildSheet({ ...s, rows: r.rows, guess: r.guess });
+    const mine = r.rows.find((x) => x.i === tell.i), v = mine.values[tell.signal];
+    const peers = r.rows.filter((x) => x.series === mine.series && x.valid && x.card !== r.guess).map((x) => x.values[tell.signal]).filter((x) => x != null);
+    const beaten = peers.filter((x) => v > x).length;
+    if (/than for any other card/.test(tell.sentence)) { said.any++; assert.equal(beaten, peers.length, `seed ${seed}: ${tell.sentence}`); }
+    if (/than for most of the other/.test(tell.sentence)) { said.most++; assert.ok(beaten * 2 > peers.length, `seed ${seed}: ${tell.sentence}`); }
+    assert.doesNotMatch(tell.sentence, /than for the other cards/, 'which would claim all of them');
+  }
+  assert.ok(said.any > 0 && said.most > 0, JSON.stringify(said));
 });

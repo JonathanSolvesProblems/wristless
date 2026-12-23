@@ -167,7 +167,20 @@ function check() {
 }
 
 // ---------- the branch the page is built from ----------
-const git = (args, opts = {}) => execFileSync('git', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+// The published readings hold people's signals, and git keeps what it is given. So they pass through
+// a git folder of their own, deleted as soon as this is done, and never into this project's .git,
+// where erasing a reading could not reach them.
+const GIT_DIR = path.join(ROOT, 'tmp/library-git');
+const own = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (args, opts = {}) => {
+  if (!fs.existsSync(GIT_DIR)) {
+    own('init', '-q', '--bare', GIT_DIR);
+    const set = (...a) => own(`--git-dir=${GIT_DIR}`, ...a);
+    for (const k of ['user.name', 'user.email']) { let v = ''; try { v = own('config', k); } catch { /* not set here: git says so when it needs it */ } if (v) set('config', k, v); }
+    set('remote', 'add', 'origin', own('remote', 'get-url', 'origin'));
+  }
+  return execFileSync('git', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_DIR, GIT_WORK_TREE: ROOT }, ...opts });
+};
 
 // the published library, copied file by file from origin/library (no checkout, so nothing of
 // it is ever staged on main). Returns false when nothing is published yet, and stops when GitHub
@@ -193,20 +206,18 @@ function fetchLibrary({ quiet = false } = {}) {
 // one commit holding library/ and nothing else, with no parent, forced onto the branch
 function publishLibrary(without = []) {
   if (path.relative(ROOT, LIB) !== 'library') throw new Error('Publish only from the project\'s own library/ folder.');
-  const index = path.join(ROOT, 'tmp', 'library-index');
-  fs.mkdirSync(path.dirname(index), { recursive: true });
-  fs.rmSync(index, { force: true });
-  const env = { ...process.env, GIT_INDEX_FILE: index };
+  // an ordinary `git fetch` here would bring that branch, signals and all, into this project's .git
+  const fetched = own('config', '--get-all', 'remote.origin.fetch').split('\n');
+  if (!fetched.includes('^refs/heads/library')) own('config', '--add', 'remote.origin.fetch', '^refs/heads/library');
   if (fs.existsSync(LIB)) {
     writeIndex(without);
-    git(['add', '--force', '--', 'library'], { env });
-    if (without.length) git(['update-index', '--force-remove', '--', ...without.flatMap((id) => [`library/${id}.json`, `library/data/${id}.json.gz`])], { env });
+    git(['add', '--force', '--', 'library']);
+    if (without.length) git(['update-index', '--force-remove', '--', ...without.flatMap((id) => [`library/${id}.json`, `library/data/${id}.json.gz`])]);
     if (without.length) writeIndex(); // left out of what is published, still here
   }
-  const tree = git(['write-tree'], { env, encoding: 'utf8' }).trim();
+  const tree = git(['write-tree'], { encoding: 'utf8' }).trim();
   const n = listLibrary().length - without.length;
-  const commit = git(['commit-tree', tree, '-m', `Library: ${n} shared reading${n === 1 ? '' : 's'}`], { env, encoding: 'utf8' }).trim();
-  fs.rmSync(index, { force: true });
+  const commit = git(['commit-tree', tree, '-m', `Library: ${n} shared reading${n === 1 ? '' : 's'}`], { encoding: 'utf8' }).trim();
   git(['push', '--force', 'origin', `${commit}:refs/heads/library`], { stdio: 'inherit' });
   console.log(`Published ${n} reading${n === 1 ? '' : 's'} as branch library (${commit.slice(0, 7)}), replacing the last one.`);
   try {
@@ -218,7 +229,7 @@ function publishLibrary(without = []) {
 // A check's copy of the published readings holds people's signals, so it never outlives the check,
 // and one left by a check that was cut short goes as soon as this runs again.
 const CHECK = 'tmp/library-check';
-const wipe = () => fs.rmSync(path.join(ROOT, CHECK), { recursive: true, force: true });
+const wipe = () => { for (const d of [path.join(ROOT, CHECK), GIT_DIR]) fs.rmSync(d, { recursive: true, force: true }); };
 function checkPublished() {
   useFolder(CHECK); // beside library/ and never into it: library/ may hold readings waiting to go up
   try { if (fetchLibrary()) check(); } finally { wipe(); }
@@ -241,3 +252,4 @@ try {
   else if (ownFolder && !process.argv.includes('--local')) checkPublished();
   else check();
 } catch (e) { console.error(e.message); process.exitCode = 1; }
+finally { if (ownFolder) wipe(); }

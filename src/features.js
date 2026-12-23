@@ -1,8 +1,8 @@
 // What each signal did after each card appeared.
 //
 // Every feature is measured in a window after the card's onset (t = 0 when the card was
-// drawn on screen), against the few seconds just before it, so slow drift over the
-// reading cancels out. Each is signed so that a bigger number means "more like the
+// drawn on screen). The skin, the face and the heart are measured against the seconds around
+// it, so slow drift over the reading cancels out. Each is signed so that a bigger number means "more like the
 // reaction a person shows to an item they recognise", following the Concealed
 // Information Test literature: breathing goes shallower and slower (shorter respiration
 // line length), the heart slows, the skin response rises, blinking drops 5 to 10 s
@@ -12,7 +12,7 @@
 
 export const WINDOWS = {
   breath: [1000, 13000],
-  hrPre: [-3000, 0],
+  hrAround: [[-12000, 0], [14000, 26000]],
   hrPost: [1000, 13000],
   edaPre: [-1000, 1000],
   edaPost: [1500, 9000],
@@ -160,11 +160,14 @@ export function presentationFeatures(by, t0, ctx) {
     values[`${ch}Suppression`] = ll == null ? null : -ll;
   }
 
-  const bpre = inWindow(ctx.beats, t0, ...W.hrPre);
+  // The heart after the card, against the twelve seconds before it and the twelve after its
+  // window. The few beats just before a card are too few to compare with: a breath in or one beat
+  // timed badly off the picture moves their average more than a card does (results/sdk-notes.md).
+  const around = W.hrAround.flatMap(([a, b]) => inWindow(ctx.beats, t0, a, b));
   const bpost = inWindow(ctx.beats, t0, ...W.hrPost);
-  if (bpre.length >= 2 && bpost.length >= 4) {
-    const hr = (bs) => mean(bs.map((b) => 60000 / b.ibi));
-    values.heartSlowing = -(hr(bpost) - hr(bpre));
+  if (around.length >= 6 && bpost.length >= 6) {
+    const hr = (bs) => 60000 / mean(bs.map((b) => b.ibi)); // over the mean interval, so one beat timed early and the next late cancel out
+    values.heartSlowing = hr(around) - hr(bpost);
   } else values.heartSlowing = null;
 
   const epre = inWindow(by.eda, t0, ...W.edaPre);

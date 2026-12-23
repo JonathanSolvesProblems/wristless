@@ -59,32 +59,32 @@ function presentationScores(rows, weights) {
   });
 }
 
-// The plain-words clause for the signal that moved most, from raw values in that pass.
+// The plain-words clause for the signal that moved most, from raw values in that pass. How it
+// compares with the other cards is said only as far as it is true of these numbers.
 function clause(lead, row, others) {
   const v = row.values[lead];
   const peers = others.map((o) => o.values[lead]).filter((x) => x != null);
+  const beaten = peers.filter((x) => v > x).length;
+  const than = beaten === peers.length ? 'than for any other card in that pass' : beaten * 2 > peers.length ? 'than for most of the other cards in that pass' : 'than for some of the other cards in that pass';
   switch (lead) {
     case 'chestSuppression':
     case 'bellySuppression': {
       const mine = -v, theirs = median(peers.map((x) => -x));
       const pct = theirs > 0 ? Math.round((1 - mine / theirs) * 100) : null;
       return pct != null && pct > 0
-        ? `you breathed ${pct}% less than for the other cards in that pass`
-        : 'your breathing went quieter than for the other cards in that pass';
+        ? `you breathed ${pct}% less than for a typical card in that pass`
+        : `your breathing went quieter ${than}`;
     }
     case 'heartSlowing':
-      return v >= 1
-        ? `your heart slowed by ${Math.round(v)} beats a minute over the next twelve seconds`
-        : 'your heart rate dipped more than for the other cards in that pass';
+      if (v >= 1) return `your heart slowed by ${Math.round(v) === 1 ? 'a beat' : `${Math.round(v)} beats`} a minute over the next twelve seconds`;
+      return v > 0 ? `your heart rate dipped more ${than}` : `your heart rate stayed lower ${than}`;
     case 'skinRise':
-      return peers.every((x) => v >= x)
-        ? 'your skin response rose higher than for any other card in that pass'
-        : 'your skin response rose higher than for most of the other cards in that pass';
+      return `your skin response rose higher ${than}`;
     case 'blinkHold': {
       const onsets = -v;
       return onsets === 0
         ? 'you stopped blinking from five to ten seconds after it appeared'
-        : 'you blinked less than for the other cards in that pass';
+        : `you blinked less ${than}`;
     }
     case 'faceFlicker':
       return 'something crossed your face in the first four seconds';

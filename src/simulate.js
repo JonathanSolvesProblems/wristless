@@ -19,8 +19,12 @@ export const PULSE_BACK_MS = 13400;
 const FROM_PULSE = new Set(['ap', 'eda', 'pulse']);
 const round = (v) => Math.round(v * 1e5) / 1e5;
 
-export function startSimulated({ truth, seed = 1, drops = [], warns = [], fail = null, onSamples, onValidation, onError, onFps }) {
-  const start = Date.now();
+export function startSimulated({ truth, seed = 1, drops = [], warns = [], fail = null, step = null, apart = null, now: read = Date.now, onSamples, onValidation, onError, onFps }) {
+  const start = read();
+  // a correction of the computer's clock, which the sensor's own times do not follow
+  const correct = step && setTimeout(() => { const real = Date.now; Date.now = () => real() + step.ms; }, step.at * 1000);
+  // a jump of the sensor's own times, which nothing of mine follows
+  const own = (t) => (apart && t >= start + apart.at * 1000 ? t + apart.ms : t);
   const gen = stream({ truth, seed, irregular: true, start });
   const during = (spans, t) => spans.some((d) => t >= start + d.from * 1000 && t < start + d.to * 1000);
   const lost = (t) => during(drops, t);
@@ -31,7 +35,7 @@ export function startSimulated({ truth, seed = 1, drops = [], warns = [], fail =
   onFps?.(HZ);
   const timer = setInterval(() => {
     if (stopped) return;
-    const now = Date.now(), batch = [];
+    const now = read(), batch = [];
     if (fail && !failed && failDue(now)) { failed = true; onError?.({ code: fail.code, message: 'Simulated error.', retryable: false }); }
     if (failed && fail.card) return;
     for (; t <= now; t += 1000 / HZ) {
@@ -52,14 +56,14 @@ export function startSimulated({ truth, seed = 1, drops = [], warns = [], fail =
         batch.push({ ch: 'brate', t, v: round(br), stable: true, conf: 90 });
       }
     }
-    onValidation?.(lost(now) ? { t: now, code: 1, hint: 'Simulated: face not found.' } : during(warns, now) ? { t: now, code: 7, hint: 'Simulated: place more of the chest in view.' } : { t: now, code: 0, hint: '' });
-    if (batch.length) onSamples(batch);
+    onValidation?.({ t: own(now), ...(lost(now) ? { code: 1, hint: 'Simulated: face not found.' } : during(warns, now) ? { code: 7, hint: 'Simulated: place more of the chest in view.' } : { code: 0, hint: '' }) });
+    if (batch.length) onSamples(apart ? batch.map((x) => ({ ...x, t: own(x.t) })) : batch);
   }, 100);
 
   return {
-    onset: (card, at) => { cards++; cardAt = at; gen.onset(card, at); },
+    onset: (card) => { cards++; cardAt = read(); gen.onset(card, cardAt); },
     preview() {},
-    async stop() { stopped = true; clearInterval(timer); },
+    async stop() { stopped = true; clearInterval(timer); clearTimeout(correct); },
   };
 }
 
@@ -78,4 +82,12 @@ export function parseFail(text) {
   const m = /^(\d+)@(?:(\d+(?:\.\d+)?)|card(\d+))$/.exec(text);
   if (!m) throw new Error(`SIM_FAIL: "${text}" is not code@seconds or code@card19`);
   return m[3] ? { code: Number(m[1]), card: Number(m[3]) } : { code: Number(m[1]), at: Number(m[2]) };
+}
+
+// "200:5700" -> { at: 200, ms: 5700 }: 200 s in, this computer's clock jumps 5.7 s forward
+export function parseClock(text, name = 'SIM_CLOCK') {
+  if (!text) return null;
+  const m = /^(\d+(?:\.\d+)?):(-?\d+)$/.exec(text);
+  if (!m) throw new Error(`${name}: "${text}" is not seconds:milliseconds`);
+  return { at: Number(m[1]), ms: Number(m[2]) };
 }

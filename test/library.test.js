@@ -50,7 +50,7 @@ test('a check or a fetch that cannot reach GitHub fails, and leaves the last res
 });
 
 test('a reading that scores differently is left out of what is published, and what was taken back still comes down', () => {
-  const { work, tool, env, online } = project('publish', { 'library/index.json': '{"readings":[]}', 'library/bbbbbbbbbb.json': '{"id":"bbbbbbbbbb","date":"2026-12-24","player":null}', 'library/data/bbbbbbbbbb.json.gz': 'signals' });
+  const { work, remote, tool, env, online } = project('publish', { 'library/index.json': '{"readings":[]}', 'library/bbbbbbbbbb.json': '{"id":"bbbbbbbbbb","date":"2026-12-24","player":null}', 'library/data/bbbbbbbbbb.json.gz': 'signals' });
   git(work, 'tag', '-a', 'reading-freeze', '-m', 'frozen');
   const samples = [], cards = ['AS', '7D', 'QH', '4C', '10S', 'KD'];
   const guess = read({ samples, presentations: [], cards }).guess;
@@ -61,6 +61,14 @@ test('a reading that scores differently is left out of what is published, and wh
   assert.match(r.said, /left cccccccccc out/);
   assert.deepEqual(online(), ['library/aaaaaaaaaa.json', 'library/data/aaaaaaaaaa.json.gz', 'library/index.json']);
   assert.ok(fs.existsSync(path.join(work, 'library/cccccccccc.json')), 'the one left out is still here');
+  // erasing a reading must be enough: its signals never went into this project's own .git
+  const blob = git(work, 'hash-object', 'library/data/aaaaaaaaaa.json.gz').trim();
+  assert.match(git(remote, 'cat-file', '-t', blob), /blob/, 'they are in what was published');
+  assert.throws(() => git(work, 'cat-file', '-e', blob), 'and not here');
+  git(work, 'fetch', '-q', 'origin');
+  assert.throws(() => git(work, 'cat-file', '-e', blob), 'not even after an ordinary fetch');
+  assert.equal(fs.existsSync(path.join(work, 'tmp/library-git')), false, 'nor in the folder they passed through');
+  assert.equal(git(remote, 'log', '-1', '--format=%an <%ae>', 'library').trim(), 'Test <test@example.invalid>', "committed as this project's own identity");
   // the build that makes the page checks it again, and its log is public for months
   assert.match(tool('check').said, /aaaaaaaaaa .* wrote QH/);
   env.GITHUB_ACTIONS = 'true';
