@@ -20,6 +20,7 @@ const SAY = {
   hold: 'I lost them for a moment, so the cards wait.',
   talk: "They're talking. If they keep it up, that card won't count.",
   answer: "I've named their card. Look at their screen.",
+  unread: "I couldn't read them this time.",
   stopped: 'The reading stopped.',
   erased: 'That reading was erased, and its chart with it.',
   off: "I've been switched off, so the pens have stopped. Start me again and this chart comes back by itself.",
@@ -33,6 +34,7 @@ let passes = 3;
 let state = 'idle';
 let frozenAt = null;
 let lastSeries = null;
+let count = 0;       // the cards that count so far, the warm-up left out: what the table writes beside its call
 let holding = false;
 let sayTimer = 0;
 const range = { chest: null, ap: null, skin: null };
@@ -45,12 +47,12 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readPalett
 const byId = (id) => (id === config.buffer.id ? config.buffer : config.cards.find((c) => c.id === id));
 
 function say(text) { if ($('watch-status').textContent !== text) $('watch-status').textContent = text; }
-function passLine(series) { return series ? `Pass ${series} of ${passes}. Their card is one of these marks.` : SAY.warm; }
+function passLine(series) { return series ? `Card ${count}, in pass ${series} of ${passes}. Their card is one of these marks.` : SAY.warm; }
 
 function reset() {
   for (const k of Object.keys(tr)) tr[k] = [];
   for (const k of Object.keys(range)) range[k] = null;
-  marks = []; holds = []; frozenAt = null; lastSeries = null; holding = false;
+  marks = []; holds = []; frozenAt = null; lastSeries = null; holding = false; count = 0;
   $('watch-card').replaceChildren();
   $('watch-rate').textContent = '';
 }
@@ -82,6 +84,7 @@ function onEvent(ev) {
       if (Array.isArray(ev.series)) passes = Math.max(1, ...ev.series);
       const cur = ev.done ? ev.series?.[ev.done - 1] ?? 0 : 0;
       lastSeries = ev.done ? cur : null;
+      count = (ev.series ?? []).slice(0, ev.done ?? 0).filter((n) => n > 0).length;
       say(passLine(cur));
       break;
     }
@@ -89,7 +92,8 @@ function onEvent(ev) {
       state = 'reading';
       closeHolds();
       marks.push({ t: Date.now(), card: ev.card, series: ev.series });
-      if (ev.series !== lastSeries) { lastSeries = ev.series; say(passLine(ev.series)); }
+      if (ev.series > 0) count++;
+      lastSeries = ev.series; say(passLine(ev.series));
       $('watch-card').replaceChildren(cardEl(byId(ev.card), 'small'));
       break;
     }
@@ -104,7 +108,8 @@ function onEvent(ev) {
       clearTimeout(sayTimer);
       sayTimer = setTimeout(() => { if (state === 'reading' && !holding) say(passLine(lastSeries ?? 0)); }, 3500);
       break;
-    case 'answer': state = 'done'; frozenAt = Date.now(); closeHolds(); say(SAY.answer); $('watch-card').replaceChildren(); break;
+    case 'answer': state = 'done'; frozenAt = Date.now(); closeHolds(); say(ev.guess ? SAY.answer : SAY.unread); $('watch-card').replaceChildren(); break;
+    case 'needed': if (state === 'done' && ev.cards) say(`${ev.cards === 1 ? 'I never changed my mind after the first card' : `From card ${ev.cards} on I never changed my mind`}. Did any of you call it sooner?`); break;
     case 'aborted': state = 'done'; frozenAt = Date.now(); closeHolds(); say(SAY.stopped); $('watch-card').replaceChildren(); break;
     // the player erased a reading: whatever this screen still shows of them goes too
     case 'erased': if (state === 'done' || state === 'idle') { reset(); state = 'idle'; say(SAY.erased); } break;

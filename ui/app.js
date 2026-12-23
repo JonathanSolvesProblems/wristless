@@ -465,6 +465,7 @@ function armSheet(canvas = $('sheet'), state = sheetState) {
 // Asked only once the card is told, never ticked for the player, never asked of a rehearsal.
 let readingSim = false, readingPlayer = '';
 // true once this reading was ever shared: a copy may be online, whether or not that yes still stands
+let readingGuess = null; // the card I named in the reading on screen, if any
 let readingCopied = false;
 const COPY_DOWN = ' If a copy is in the library, it comes down the next time the library is published.';
 function showShare(state) {
@@ -499,7 +500,7 @@ function showErase(state, kept) {
   $('erase-confirm').classList.toggle('hidden', state !== 'ask');
   $('erase-done').classList.toggle('hidden', state !== 'done');
   if (state === 'ask') {
-    $('erase-ask').textContent = $('truth-ask').classList.contains('hidden')
+    $('erase-ask').textContent = !readingGuess ? 'Erase your signals, your sheet and your name from this laptop? I keep only a note of when you sat.' : $('truth-ask').classList.contains('hidden')
       ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote. The results I publish are totals only, never your reading by itself.'
       : 'Erase your signals, your sheet and your name from this laptop? I keep a short record: when you sat, and my order of the six cards.';
     if (readingCopied) $('erase-ask').textContent += COPY_DOWN;
@@ -544,7 +545,7 @@ async function showKept({ open = $('kept-open').getAttribute('aria-expanded') ==
   $('kept-list').classList.toggle('hidden', !open);
   $('kept-list').replaceChildren(...kept.map(keptRow));
 }
-const FATE = { told: 'Finished', untold: "Finished, but you never told me your card", stopped: 'Stopped early' };
+const FATE = { told: 'Finished', untold: "Finished, but you never told me your card", unread: "Finished, but I couldn't read you", stopped: 'Stopped early' };
 function keptRow(r) {
   const make = (tag, cls, text, onclick) => Object.assign(document.createElement(tag), { className: cls, textContent: text, ...(onclick ? { onclick } : {}) });
   const li = document.createElement('li');
@@ -552,7 +553,7 @@ function keptRow(r) {
   const what = make('span', 'what', when);
   what.append(make('i', '', `${r.simulated ? 'Rehearsal. ' : ''}${FATE[r.state]}${r.shared ? ', shared to the library' : ''}`));
   const erase = make('button', 'plain', 'Erase', () => {
-    const sure = make('p', 'sure', r.state === 'stopped' ? 'Erase everything it recorded?' : `Erase its signals, its sheet and the name? I keep when you sat, my order of the six cards${r.state === 'told' ? ' and the card you wrote' : ''}.${r.copied ? COPY_DOWN : ''}`);
+    const sure = make('p', 'sure', r.state === 'stopped' ? 'Erase everything it recorded?' : `Erase its signals, its sheet and the name? I keep when you sat${r.state === 'unread' ? '' : ', my order of the six cards'}${r.state === 'told' ? ' and the card you wrote' : ''}.${r.copied ? COPY_DOWN : ''}`);
     const yes = make('button', 'plain', 'Yes, erase it', async () => {
       try { await post('/api/erase', { id: r.id }); $('kept-msg').textContent = `Erased the reading of ${when}.`; if (stoppedId === r.id) { stoppedId = null; $('erase-stopped').classList.add('hidden'); } } catch (e) { $('kept-msg').textContent = e.message; }
       await showKept(); (($('kept-open').classList.contains('hidden')) ? $('start') : $('kept-open')).focus({ preventScroll: true });
@@ -568,11 +569,15 @@ function keptRow(r) {
 }
 
 // ---------- the reveal ----------
+// When the first card leads the second by less than this, in standard deviations, I say I'm torn.
+// Set on simulated readings on 23 December 2026, before any live one (tools/torn.js): with no
+// reaction or a faint one, a card named by less was right about 1 time in 4, by more about 3 in 4.
+const TORN = 0.2;
 function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, copied, went, visitor }) {
   readingId = id;
   readingSim = !!(simulated ?? config.simulated);
   readingPlayer = (player ?? (LIBRARY ? '' : $('player').value) ?? '').trim();
-  readingCopied = !!copied;
+  readingCopied = !!copied; readingGuess = guess ?? null;
   $('share-name').checked = false;
   showShare(truth && !LIBRARY ? (shared ? 'shared' : 'ask') : 'off');
   showErase('offer');
@@ -580,18 +585,22 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   document.querySelector('#answer .how').classList.remove('hidden');
   sheetState = sheet?.passes?.length ? { sheet, guess, truth: truth ?? null } : null;
   const c = guess ? byId(guess) : null;
-  $('answer-lead').textContent = LIBRARY ? 'I named the' : 'Your card is the';
+  const second = guess && ranking?.length > 1 && ranking[0].score - ranking[1].score < TORN ? byId(ranking[1].card) : null;
+  $('answer-lead').textContent = second ? (LIBRARY ? 'I was torn between two. I named the' : "I'm torn between two. I'll say the") : LIBRARY ? 'I named the' : 'Your card is the';
   $('answer-card').replaceChildren(...(c ? [cardEl(c, 'big deal')] : []));
   // "of Hearts" stays together, so a narrow line breaks after the rank
   $('answer-lead').classList.toggle('hidden', !c);
   $('answer-name').textContent = c ? c.name.replace(/ (\S+)$/, ' $1') : LIBRARY ? "I couldn't read them this time" : "I couldn't read you this time";
   const tell = sheet?.tell;
   shownTell = tell ?? null;
-  $('tell').textContent = tellLine(tell, !!truth && truth !== guess);
+  shownSecond = second;
+  $('tell').textContent = c ? tellLine(tell, !!truth && truth !== guess) : 'Too many cards had to be set aside, so I had nothing to compare. The reasons are at the end of this page.';
   $('moment').setAttribute('aria-label', tell ? third(`The seventeen seconds around that moment, enlarged from the sheet: your breathing, heart rate and skin response before and after the ${c.name} came up.`) : '');
   document.querySelector('#answer .evidence').classList.toggle('hidden', !sheetState);
   $('verdict').replaceChildren();
-  $('truth-ask').classList.toggle('hidden', !!truth);
+  // with no card named there is nothing to check, so I don't ask for theirs
+  $('truth-ask').classList.toggle('hidden', !!truth || !c);
+  for (const id of ['how-named', 'order-title', 'key-mine']) $(id).classList.toggle('hidden', !c);
   // The card goes in the record once and cannot be changed, so a tap only picks it: the
   // player says yes before it is sent. A slip here would put a wrong card in the results.
   const pick = (cardId) => {
@@ -640,11 +649,12 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
 }
 
 // the moment I read; on a miss, that moment is what fooled me
-let shownTell = null;
+let shownTell = null, shownSecond = null;
 function tellLine(tell, missed) {
-  if (!tell) return '';
+  const close = shownSecond ? `The ${shownSecond.name} came almost level.` : '';
+  if (!tell) return close;
   const said = `${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}`;
-  return third(missed ? `What fooled me: at ${tell.clock}, ${said}` : `At ${tell.clock}, ${said}`);
+  return `${third(missed ? `What fooled me: at ${tell.clock}, ${said}` : `At ${tell.clock}, ${said}`)}${close ? ` ${close}` : ''}`;
 }
 
 // visitor: on the library page, what the person at home did before I showed mine:

@@ -468,6 +468,7 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
 .sheet-key .watch-rate::before { display: none; }
 .watch-patter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 48px; margin-top: 30px; }
 .watch-patter p { margin: 0; max-width: 54ch; }
+.watch-patter div { display: grid; gap: 14px; align-content: start; }
 
 /* ---------- narrow ---------- */
 @media (max-width: 860px) {

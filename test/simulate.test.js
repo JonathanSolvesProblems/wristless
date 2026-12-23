@@ -12,6 +12,8 @@ test('a warning about the chest costs the pulse and the skin estimate, never the
   const of = (ch) => got.filter((x) => x.ch === ch).map((x) => ({ t: (x.t - start) / 1000, came: (x.came - start) / 1000 }));
   const longest = (xs) => Math.max(...xs.slice(1).map((x, i) => x.t - xs[i].t));
   assert.ok(longest(of('chest')) < 0.05, 'breathing goes on');
+  const mesh = of('head'), hole = mesh.findIndex((x, i) => i > 0 && x.t - mesh[i - 1].t > 0.1);
+  assert.ok(Math.abs(mesh[hole - 1].t - 20) < 0.1 && Math.abs(mesh[hole].t - 20.5) < 0.1, 'the face mesh pauses while the warning stands');
   for (const ch of ['ap', 'eda']) {
     const xs = of(ch), k = xs.findIndex((x, i) => i > 0 && x.t - xs[i - 1].t > 1);
     assert.ok(Math.abs(xs[k - 1].t - 20) < 0.1, `${ch} ends with the first warning`);

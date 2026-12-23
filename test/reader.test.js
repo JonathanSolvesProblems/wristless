@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { beats, lineLength, eyesDownMs } from '../src/features.js';
+import { beats, lineLength, eyesDownMs, faceSeen, hzNow } from '../src/features.js';
 import { eyeOpen } from '../src/face.js';
 import { read } from '../src/reader.js';
 import { CARDS } from '../src/protocol.js';
@@ -66,6 +66,17 @@ test('a pass where the player talked is void and does not count', () => {
   for (const s of d.samples) if (s.ch === 'talk' && s.t >= o && s.t <= o + 8000) s.on = true;
   const r = read(d);
   assert.ok(r.voids.some((v) => v.card === 'QH' && v.why.includes('talking')));
+});
+
+test('a card counts only if the face was there while it was up, and the live reader asks the same', () => {
+  const t0 = 60000, head = (without) => Array.from({ length: 3000 }, (_, k) => ({ t: k * 32 })).filter((x) => !(x.t >= t0 + without[0] && x.t < t0 + without[1]));
+  const seen = (without) => { const h = head(without); return faceSeen(h, t0, hzNow(h)); };
+  assert.equal(seen([5000, 20000]), true, 'gone after the card was down: that card has its look');
+  assert.equal(seen([0, 2200]), true, 'over 40% of it left');
+  assert.equal(seen([0, 2560]), false, 'the longer gap of my first live run, on a card');
+  assert.equal(faceSeen([], t0, 0), true, 'a camera that gave no mesh at all');
+  const h = head([-50000, -1000]); // a long gap earlier must not make the live rule the softer one
+  assert.ok(hzNow(h) > (h.length - 1) / ((h.at(-1).t - h[0].t) / 1000));
 });
 
 test('eye opening is read from the face mesh, iris position only when the iris points exist', () => {

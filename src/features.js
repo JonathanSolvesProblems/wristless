@@ -103,6 +103,23 @@ export function lineLength(trace) {
   return dur > 0 ? L / dur : null;
 }
 
+/**
+ * Whether the face was in the picture while the card was up: at least 40% of the face-mesh frames
+ * this reading gets in that time (head: the mesh samples by time, hz: how many a second). Without
+ * it I can't tell a look at the card from a look away, so the card does not count. The live
+ * server asks the same question, so that such a card is shown again.
+ */
+export function faceSeen(head, t0, hz) {
+  const [a, b] = WINDOWS.look;
+  return !(hz > 0) || inWindow(head, t0, a, b).length >= 0.4 * ((b - a) / 1000) * hz;
+}
+// How many samples a second a trace brings while it runs, its gaps left out. Over a whole reading
+// the rate can only come out lower, so what this lets through live, the score lets through too.
+export function hzNow(arr) {
+  const gaps = arr.slice(-300).map((x, i, a) => (i ? x.t - a[i - 1].t : 0)).filter((g) => g > 0);
+  return gaps.length ? 1000 / median(gaps) : 0;
+}
+
 function coverage(arr, a, b, expectedHz) {
   if (!expectedHz) return 1;
   return Math.min(1, arr.length / (((b - a) / 1000) * expectedHz));
@@ -167,7 +184,7 @@ export function presentationFeatures(by, t0, ctx) {
   const talkFrac = tk.length ? tk.filter((s) => s.on).length / tk.length : 0;
   if (talkFrac > 0.3) notes.push('talking');
   const hd = inWindow(by.head, t0, ...W.look);
-  if (ctx.rates.head > 0 && hd.length < 0.4 * ((W.look[1] - W.look[0]) / 1000) * ctx.rates.head) notes.push('face lost');
+  if (!faceSeen(by.head, t0, ctx.rates.head)) notes.push('face lost');
   else if (hd.length) {
     const away = ctx.headRef
       ? hd.filter((s) => Math.abs(s.yaw - ctx.headRef.yaw) > 0.12 || Math.abs(s.pitch - ctx.headRef.pitch) > 0.12).length / hd.length

@@ -11,11 +11,13 @@ import { exec, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CARDS, BUFFER, TIMING, makeSchedule } from './src/protocol.js';
 import { read } from './src/reader.js';
+import { faceSeen, hzNow } from './src/features.js';
+import { asItWent, settledAfter } from './src/running.js';
 import { buildSheet } from './src/sheet.js';
 import { startSimulated, parseDrops, parseFail } from './src/simulate.js';
 import { publicView, newLibraryId } from './src/public.js';
 import { eraseReading } from './src/erase.js';
-import { SDK_DEAD, PULSE_WAIT_MS, note, standing, healthy, onlyPulse, holdWords, settleHint, endsReading, sdkStopped, cannotStart } from './src/status.js';
+import { SDK_DEAD, PULSE_WAIT_MS, note, standing, healthy, ready, onlyPulse, holdWords, settleHint, endsReading, sdkStopped, cannotStart } from './src/status.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
@@ -251,7 +253,7 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
     if (session !== s) return;
     const now = Date.now();
     if (now - s.startedAt > SETTLE_GIVE_UP_MS) { stopSession("I couldn't get a steady pulse and breathing in three minutes. More light on your face helps, and so does sitting back so the top of your chest is in view."); return; }
-    if (healthy(s, now)) cleanSince ??= now; else cleanSince = null;
+    if (ready(s, now)) cleanSince ??= now; else cleanSince = null;
     const skin = !!s.arrival.eda || now - s.startedAt >= SETTLE_SKIN_MS;
     if (now >= settleUntil && cleanSince && now - cleanSince >= SETTLE_CLEAN_MS && skin) {
       s.settledAt = now;
@@ -292,7 +294,8 @@ const LOST_MS = 90000; // a hold this long, not counting the time it waited for 
 // The run: cards in schedule order, one every stepMs. Before each card the reader checks
 // the signals. If they are down it holds (and shows the framing preview) until they have
 // been back for 3 s, or until it has waited a minute in all for the pulse alone: then the
-// cards go on without it, and it counts again wherever it comes back. A card whose window was interrupted by a drop is marked and shown
+// cards go on without it, and it counts again wherever it comes back. A card whose window was
+// interrupted by a drop, or that came up while the face was out of the picture, is marked and shown
 // once more at the end of its pass; its window is already lost, so once it is off the screen
 // the hold starts there and then, and the next card still comes no sooner than stepMs after it.
 function runSchedule(s) {
@@ -301,18 +304,25 @@ function runSchedule(s) {
   s.k = 0;
   s.holds = [];
   send({ type: 'reading', of: s.queue.length, series: s.queue.map((q) => q.series) });
+  let faceChecked = null;
   const watch = setInterval(() => {
     if (session !== s) return clearInterval(watch);
     const cur = s.presentations[s.k - 1];
     if (!cur || s.holding) return;
     const age = Date.now() - cur.sentAt;
     if (cur.interrupted) {
-      if (!cur.unseen && s.k < s.queue.length && age > TIMING.cardMs + 300 && age < TIMING.stepMs - 1000 && !healthy(s, Date.now())) { clearTimeout(s.nextStep); hold(s); }
+      if (!cur.unseen && s.k < s.queue.length && age > TIMING.cardMs + 300 && age < TIMING.stepMs - 1000 && !ready(s, Date.now())) { clearTimeout(s.nextStep); hold(s); }
       return;
     }
     if (age < TIMING.stepMs - 1000 && !healthy(s, Date.now())) markInterrupted(s, cur);
     // no page put it on screen (closed, refreshed, in the background): show it again later
     else if (age > SHOWN_LATE_MS + 300 && age < TIMING.stepMs && !Number.isFinite(cur.shownAt)) { cur.unseen = true; markInterrupted(s, cur); }
+    // it is off the screen: was the face there while it was up? The scorer will ask the same
+    else if (faceChecked !== cur && Number.isFinite(cur.shownAt) && Date.now() - cur.shownAt > TIMING.cardMs + 500) {
+      faceChecked = cur;
+      const head = s.samples.filter((x) => x.ch === 'head');
+      if (!faceSeen(head, cur.shownAt, hzNow(head))) markInterrupted(s, cur);
+    }
   }, 500);
   s.timers.push(watch);
   s.timers.push(setTimeout(() => step(s), 1500));
@@ -331,7 +341,7 @@ function markInterrupted(s, p) {
 function step(s) {
   if (session !== s) return;
   if (s.k >= s.queue.length) { finish(s); return; }
-  if (!healthy(s, Date.now()) || !players.size) { hold(s); return; }
+  if (!ready(s, Date.now()) || !players.size) { hold(s); return; }
   const p = s.queue[s.k];
   const i = s.k;
   s.presentations[i] = { ...p, i, sentAt: Date.now() };
@@ -358,7 +368,7 @@ function hold(s) {
       if (s.pulseWaited >= PULSE_WAIT_MS) { s.noPulse = true; s.noPulseAt = now; }
     }
     asked = now;
-    if (healthy(s, now) && players.size) backSince ??= now; else backSince = null;
+    if (ready(s, now) && players.size) backSince ??= now; else backSince = null;
     // what is missing changes as the player moves, and so does what the page tells them
     const w = holdWords(s, now, !!players.size);
     if (w.lost !== words.lost || w.hint !== words.hint) { words = w; send({ type: 'advice', ...w }); }
@@ -394,6 +404,11 @@ async function finish(s) {
     lastAnswered = s.id;
     stopBroll(s.id, 60000); // keep filming through the reveal, or until the card is told
     send({ type: 'answer', id: s.id, guess: answer.guess, ranking: answer.ranking, margin: answer.margin, bySignal: answer.bySignal, lykkenGuess: answer.lykkenGuess, voids: answer.voids, signal: answer.signal, sheet: s.sheet });
+    // the table's race: how many cards I needed. Working it out takes a second or two, so not before the reveal has landed
+    if (answer.guess) setTimeout(() => {
+      if (session) return; // the next player has sat down
+      try { send({ type: 'needed', id: s.id, cards: settledAfter(asItWent({ samples: s.samples, presentations: s.presentations.filter(Boolean), cards: s.cards })) }); } catch (e) { console.log(`Reading ${s.id}: could not work out how many cards I needed (${e.message}).`); }
+    }, 4000);
   } catch (e) {
     console.log(`Reading ${s.id}: could not finish (${e.stack ?? e.message}).`);
     s.aborted = `I couldn't finish the reading (${e.message})`;
@@ -410,7 +425,7 @@ function pendingReveal() {
   if (!lastAnswered) return null;
   try {
     const s = JSON.parse(fs.readFileSync(sessionFile(lastAnswered), 'utf8'));
-    return !s.truth && !s.erased && Date.now() - (s.answer?.savedAt ?? 0) < 30 * 60000 ? s.id : null;
+    return s.answer?.guess && !s.truth && !s.erased && Date.now() - (s.answer?.savedAt ?? 0) < 30 * 60000 ? s.id : null;
   } catch { return null; }
 }
 
@@ -477,7 +492,7 @@ function keptReadings() {
     let row = null;
     try {
       const s = JSON.parse(fs.readFileSync(path.join(READINGS, f), 'utf8'));
-      if (s.id && !s.erased) row = { id: s.id, at: s.startedAt, state: !s.answer ? 'stopped' : s.truth ? 'told' : 'untold', shared: !!s.share, copied: !!s.libraryId, simulated: !!s.simulated };
+      if (s.id && !s.erased) row = { id: s.id, at: s.startedAt, state: !s.answer ? 'stopped' : s.truth ? 'told' : s.answer.guess ? 'untold' : 'unread', shared: !!s.share, copied: !!s.libraryId, simulated: !!s.simulated };
     } catch { /* not a reading, or one being written */ }
     keptRows.set(f, { mtimeMs, row });
   }

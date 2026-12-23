@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asItWent, settledAfter } from '../src/running.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -71,7 +72,7 @@ try {
   check("the watchers' chart is served at /watch", page.status === 200 && page.body.includes('id="chart"'));
 
   // a watcher's screen, open the whole time: it sees every card and the skin trace, and never reports a card shown
-  const watched = { cards: 0, skin: 0, holds: [], erased: null };
+  const watched = { cards: 0, skin: 0, holds: [], erased: null, needed: null };
   const watcher = http.get(`${base}/api/events?role=watch`, (r) => {
     let buf = '';
     r.on('data', (c) => {
@@ -85,6 +86,7 @@ try {
         else if (ev.type === 'live' && ev.skin?.length) watched.skin++;
         else if (ev.type === 'hold') watched.holds.push(ev.lost);
         else if (ev.type === 'erased') watched.erased = ev.id;
+        else if (ev.type === 'needed') watched.needed = ev.cards;
       }
     });
   });
@@ -144,6 +146,9 @@ try {
   check('the reading keeps its own event log for replay', logged.find((t) => t !== 'validation') === 'settle' && logged.includes('reading') && logged.filter((t) => t === 'card').length === before.presentations.filter(Boolean).length && !logged.includes('live'), `${logged.length} events`);
   const settleAt = events.find((e) => e.type === 'settle')?.at, readingAt = events.find((e) => e.type === 'reading')?.at;
   check('settled no sooner than the protocol allows', settleAt && readingAt - settleAt >= before.timing.settleMs - 250, readingAt && `${((readingAt - settleAt) / 1000).toFixed(1)} s of settle`);
+  const all = before.presentations.filter(Boolean), why = (p) => answer.voids.find((v) => v.i === p.i)?.why ?? [];
+  const lostOnes = all.filter((p) => !p.buffer && !p.retry && why(p).some((w) => w === 'signal lost' || w === 'face lost'));
+  check('every card I lost sight of was shown again', lostOnes.every((p) => all.some((q) => q.retry && q.card === p.card && q.series === p.series)), `${lostOnes.length} lost`);
   if (DROP) {
     const holds = events.filter((e) => e.type === 'hold').length, retries = before.presentations.filter((p) => p?.retry).length;
     const interrupted = before.presentations.filter((p) => p?.interrupted).length;
@@ -157,7 +162,7 @@ try {
     const shown = before.presentations.filter(Boolean), cut = shown.filter((p) => p.interrupted), waited = Math.round(before.pulseWaited / 1000);
     const said = events.filter((e) => e.type === 'hold' || e.type === 'advice').map((e) => e.lost);
     check('the cards waited for the pulse, a minute at most in all', cut.length > 0 && waited > 0 && waited <= 61 && !said.includes('breath') && !said.includes('both'), `${shown.length} cards, ${cut.length} shown again, ${(before.holds ?? []).length} holds, ${waited} s waiting for the pulse, ${((before.answer.savedAt - before.startedAt) / 60000).toFixed(1)} min in all`);
-    check('once the minute is up they go on without it, and the reveal says so', before.noPulse === (waited >= 60) && !!before.sheet.noPulse === before.noPulse && said.includes('without') === before.noPulse && !cut.some((p) => before.noPulseAt && p.sentAt > before.noPulseAt), `${before.sheet.noPulse ? `from ${before.sheet.noPulse}` : 'the minute was not used up'}`);
+    check('once the minute is up they go on without it, and the reveal says so', before.noPulse === (waited >= 60) && !!before.sheet.noPulse === before.noPulse && said.includes('without') === before.noPulse && !cut.some((p) => before.noPulseAt && p.sentAt > before.noPulseAt && !why(p).includes('face lost')), `${before.sheet.noPulse ? `from ${before.sheet.noPulse}` : 'the minute was not used up'}`);
   }
   if (DROP && events.some((e) => e.type === 'hold')) {
     const told = events.filter((e) => e.type === 'hold' || e.type === 'advice');
@@ -166,6 +171,10 @@ try {
   }
   check('sheet built for the reveal, three passes', before.sheet?.passes?.length === 3, `tell ${JSON.stringify(before.sheet?.tell)?.slice(0, 80)}`);
   check("the watchers' chart got every card and the skin trace", watched.cards === cards.length && watched.skin > 20, `${watched.cards} cards, ${watched.skin} skin lines`);
+
+  for (let i = 0; i < 100 && watched.needed == null; i++) await new Promise((r) => setTimeout(r, 200));
+  const needed = settledAfter(asItWent({ samples: before.samples, presentations: all, cards: before.cards }));
+  check('the table hears how many cards I needed, the same as from the saved file', watched.needed === needed && needed > 0, `from card ${watched.needed} of ${all.filter((p) => !p.buffer).length} on`);
 
   const truth = await request('POST', '/api/truth', { id, card: TRUTH });
   check('card entered', truth.status === 200, JSON.stringify(truth.body));

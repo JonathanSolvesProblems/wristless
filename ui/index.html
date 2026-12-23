@@ -170,20 +170,20 @@
     <figure class="evidence">
       <p class="sheet-lead">The whole sheet off the drum, one strip for each pass.</p>
       <canvas id="sheet" role="img" aria-label="The sheet from the drum: one strip per pass, your breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
-      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-mine">the card I named</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
+      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span id="key-mine" class="key key-mine">the card I named</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
     </figure>
     <section class="how" aria-labelledby="how-read">
       <h2 id="how-read">How I read you</h2>
       <div class="how-grid">
         <div class="how-text">
           <p>Marey's transmission sphygmograph sent the pulse along a tube to a pen set some distance away. Here the camera is the tube. It reads the colour of your skin as blood moves under it, the rise and fall of your chest, your blinks and your face.</p>
-          <p>Each card passed three times. Within each pass I compared your reaction to every card with your reaction to the others: breathing that goes quiet, a heart that slows, a skin response that rises, blinks held back. The card that stood out most across the passes is the one I named.</p>
+          <p id="how-named">Each card passed three times. Within each pass I compared your reaction to every card with your reaction to the others: breathing that goes quiet, a heart that slows, a skin response that rises, blinks held back. The card that stood out most across the passes is the one I named.</p>
         </div>
         <figure class="print how-print">
           <picture><source srcset="plates/fig114-dark.webp" media="(prefers-color-scheme: dark)"><img src="plates/fig114.webp" width="1000" height="528" loading="lazy" alt="Engraving from 1878: Marey's transmission sphygmograph, a drum strapped to the wrist that sends the pulse along a tube to a pen somewhere else."></picture>
         </figure>
         <div class="how-order">
-          <p class="order-title">My order, most likely first. The number is how far each card stood out from the others, in standard deviations.</p>
+          <p id="order-title" class="order-title">My order, most likely first. The number is how far each card stood out from the others, in standard deviations.</p>
           <ol id="order" class="order"></ol>
         </div>
         <div class="how-notes">

@@ -65,6 +65,6 @@ test('a reading that scores differently is left out of what is published, and wh
   assert.match(tool('check').said, /aaaaaaaaaa .* wrote QH/);
   env.GITHUB_ACTIONS = 'true';
   const log = tool('check', '--local').said;
-  assert.match(tool('check').said, /1 readings in the library, 1 score the same/);
+  assert.match(tool('check').said, /1 readings in the library, 1 score the same[^]*1 more was left out/, 'anyone who checks hears about the one left out');
   assert.doesNotMatch(tool('check').said + log.replace(/score differently.*/, ''), /aaaaaaaaaa|wrote|QH/, 'nothing about any one reading');
 });

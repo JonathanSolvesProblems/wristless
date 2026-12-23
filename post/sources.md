@@ -63,4 +63,4 @@ Every quote and number Wristless's post, video and app use, with where it was re
 
 - `results/summary.json` (`npm run results`), totals only: every reading whose player told their card, scored by the answer Wristless saved live before it was told, graded readings (after tag `reading-freeze`) apart from the pilot, erased readings included; plus each signal alone and Lykken's points, rescored. Filled once there are live readings.
 - `results/library.json` (`npm run check`): the published readings scored again, and whether each matches what was said live.
-- `results/sdk-notes.md`: the first live SDK run on this laptop, 10 December 2026 (pulse beats counted from the waveform: 70.9 bpm over about 20 s, against the SDK's own 60 to 78 in that stretch).
+- `results/sdk-notes.md`: the first live SDK run on this laptop, 10 December 2026 (pulse beats counted from the waveform follow the SDK's own rate, 60 to 78 bpm, 2.9 bpm apart at the median over the same 12 s windows and 6.0 at the most).

@@ -115,7 +115,8 @@ function writeIndex(without = []) {
   views.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   // the index never says who I got right: that is the game
   const readings = views.map((v, k) => ({ id: v.id, n: k + 1, player: v.player, date: v.date }));
-  fs.writeFileSync(path.join(LIB, 'index.json'), JSON.stringify({ cards: CARDS, buffer: BUFFER, timing: TIMING, readings }, null, 1));
+  // how many were left out for scoring differently now is said in public, by the check below
+  fs.writeFileSync(path.join(LIB, 'index.json'), JSON.stringify({ cards: CARDS, buffer: BUFFER, timing: TIMING, ...(without.length ? { leftOut: without.length } : {}), readings }, null, 1));
 }
 
 // the ids of the graded readings that score differently from what I said live: none, if all is well.
@@ -142,6 +143,7 @@ function check() {
     if (!PUBLIC_LOG) console.log(`${agrees && wentAgrees ? 'same' : data.frozen ? 'DIFF' : 'diff'}  ${view.id} ${view.date}  wrote ${truth}, I said ${data.live.guess}${agrees ? '' : `, re-scored now ${r.guess}`}${wentAgrees ? '' : ', and the card-by-card scores differ'}${data.frozen ? '' : '  (pilot, before the freeze)'}`);
   }
   const n = rows.length, count = (fn) => rows.filter(fn).length;
+  const index = path.join(LIB, 'index.json'), leftOut = fs.existsSync(index) ? JSON.parse(fs.readFileSync(index, 'utf8')).leftOut ?? 0 : 0;
   const graded = rows.filter((r) => r.frozen);
   const summary = {
     checkedAt: new Date().toISOString(),
@@ -149,6 +151,7 @@ function check() {
     graded: { readings: graded.length, hits: graded.filter((r) => r.hit).length, top2: graded.filter((r) => r.top2).length, chance: { hit: graded.length / 6, top2: graded.length / 3 } },
     all: { hits: count((r) => r.hit), top2: count((r) => r.top2), chance: { hit: n / 6, top2: n / 3 } },
     rescoredAgree: count((r) => r.agrees),
+    leftOut, // shared readings kept off the page because today's code scores them differently
     bySignal: Object.fromEntries(FEATURE_KEYS.map((k) => [k, count((r) => r.bySignal[k])])),
     rows,
   };
@@ -158,6 +161,7 @@ function check() {
   fs.writeFileSync(out, JSON.stringify(summary, null, 1));
   if (PUBLIC_LOG) console.log(`${n} readings in the library, ${summary.rescoredAgree} score the same as they did live.`);
   else console.log(`\n${n} readings in the library (${graded.length} after the freeze). I named the card ${summary.all.hits} of ${n} times (chance ${summary.all.chance.hit.toFixed(1)}), top two ${summary.all.top2} (chance ${summary.all.chance.top2.toFixed(1)}). Re-scoring agrees on ${summary.rescoredAgree} of ${n}. Wrote ${path.relative(ROOT, out)}`);
+  if (leftOut) console.log(`${leftOut} more ${leftOut === 1 ? 'was' : 'were'} left out when this was published, because today's code scores ${leftOut === 1 ? 'it' : 'them'} differently from what I said live.`);
   if (failed.length) { console.error(`${failed.length} graded reading(s) re-score differently from what I said live: ${failed.join(', ')}`); process.exitCode = 1; }
   return failed;
 }

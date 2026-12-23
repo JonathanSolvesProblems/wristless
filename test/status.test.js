@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdWords, healthy, note, onlyPulse, settleHint, standing, endsReading, sdkStopped, cannotStart, SAID_MS, GONE_MS, PULSE_LATE_MS } from '../src/status.js';
+import { holdWords, healthy, ready, note, onlyPulse, settleHint, standing, endsReading, sdkStopped, cannotStart, SAID_MS, GONE_MS, PULSE_LATE_MS } from '../src/status.js';
 
 const now = 1_000_000;
 const flowing = { ap: now - 100, chest: now - 100 };
@@ -62,6 +62,18 @@ test('the cards can go on without the pulse, never without the breathing or the 
   assert.equal(healthy({ arrival: silent, trouble: null, noPulse: true }, now), false);
   assert.equal(healthy({ arrival: noHeart, trouble: reports([1, 100]), noPulse: true }, now), false);
   assert.deepEqual(holdWords({ arrival: noHeart, trouble: null, said: null, noPulse: true }, now), { lost: 'without', hint: '' });
+});
+
+test('the next card waits while the face mesh is silent, as it is through a standing warning about the chest', () => {
+  const noMesh = { ap: now - 100, chest: now - 100, head: now - GONE_MS }, chest = said(7, 'Place more of the chest in view.', 50);
+  assert.equal(healthy({ arrival: noMesh, trouble: chest }, now), true, 'the card already shown keeps its breathing and pulse');
+  assert.equal(ready({ arrival: noMesh, trouble: chest }, now), false, 'the next one would never be scored');
+  assert.equal(ready({ arrival: noMesh, trouble: chest, noPulse: true }, now), false, 'nor would it without the pulse');
+  assert.equal(holdWords({ arrival: noMesh, trouble: chest, said: chest, noPulse: true }, now).lost, 'chest', 'said as what the SDK asks for');
+  assert.equal(holdWords({ arrival: noMesh, trouble: null, said: null }, now).lost, 'face');
+  assert.equal(onlyPulse({ arrival: { ...noMesh, ap: 0 }, trouble: null }, now), false, 'the minute for the pulse does not run meanwhile');
+  assert.equal(ready({ arrival: { ...noMesh, head: now - 2500 }, trouble: chest }, now), true);
+  assert.equal(ready({ arrival: flowing, trouble: null }, now), true, 'a camera that never gave a mesh is not held for one');
 });
 
 test('before the first card, a pulse that is late gets a reason', () => {

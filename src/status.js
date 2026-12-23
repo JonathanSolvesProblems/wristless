@@ -26,6 +26,9 @@ export function note(trouble, { code, hint }, now) {
 
 export const lostHeart = (arrival, now) => now - (arrival.ap ?? 0) >= GONE_MS;
 export const lostBreath = (arrival, now) => now - (arrival.chest ?? 0) >= GONE_MS;
+// The face mesh, once there has been one. A warning about the chest pauses it too for as long as
+// it stands (results/sdk-notes.md), and a card shown without it is never scored.
+export const lostFace = (arrival, now) => arrival.head != null && now - arrival.head >= GONE_MS;
 
 // A warning is not a loss. In my first live run the SDK asked for more of my chest on and off for
 // 20 s while the chest trace never paused, and it was the pulse that such a warning cost
@@ -33,27 +36,32 @@ export const lostBreath = (arrival, now) => now - (arrival.chest ?? 0) >= GONE_M
 // and the SDK has kept it up for as long as a trace may be silent.
 export const lasting = (trouble, now) => !!trouble && !trouble.over && trouble.code !== CODE.chest && now - trouble.since >= GONE_MS;
 
-// Everything a card needs: the chest trace arriving, the pulse waveform too unless the cards have
-// waited for it long enough (noPulse), and a face in the picture.
+// What the card on the screen needs to its last second: the chest trace arriving, the pulse
+// waveform too unless the cards have waited for it long enough (noPulse), and no standing
+// complaint about the face. The mesh matters only while the card is up, so the server checks that
+// once, by the scorer's own rule (faceSeen in src/features.js).
 export function healthy({ arrival, trouble, noPulse }, now) {
   return (!!noPulse || !lostHeart(arrival, now)) && !lostBreath(arrival, now) && !lasting(trouble, now);
 }
+
+// What the next card needs before it comes up: all of that, and the face mesh.
+export const ready = (s, now) => healthy(s, now) && !lostFace(s.arrival, now);
 
 // One warning can cost the pulse for a quarter of a minute, breathing going on all the while. The
 // cards wait for it, for up to this long over the whole reading. After that they go on without it:
 // a reading with a gap in its pulse beats no reading.
 export const PULSE_WAIT_MS = 60000;
-export const onlyPulse = ({ arrival, trouble }, now) => lostHeart(arrival, now) && !lostBreath(arrival, now) && !lasting(trouble, now);
+export const onlyPulse = ({ arrival, trouble }, now) => lostHeart(arrival, now) && !lostBreath(arrival, now) && !lostFace(arrival, now) && !lasting(trouble, now);
 
 // While the cards wait: what is missing, and what to do about it. Asked again twice a second,
 // so the words change as the player moves.
 export function holdWords({ arrival, trouble, said, heard, noPulse }, now, hasPage = true) {
   if (!hasPage) return { lost: 'page', hint: '' };
-  const seen = standing(trouble, now, heard), fit = healthy({ arrival, trouble, noPulse }, now);
+  const seen = standing(trouble, now, heard), fit = ready({ arrival, trouble, noPulse }, now);
   if (fit && lostHeart(arrival, now)) return { lost: 'without', hint: '' };
   if (!seen && fit) return { lost: 'back', hint: '' };
   const heart = lostHeart(arrival, now), breath = lostBreath(arrival, now);
-  const lost = seen ? (seen.code === CODE.chest ? 'chest' : 'face') : heart && breath ? 'both' : breath ? 'breath' : 'heart';
+  const lost = seen ? (seen.code === CODE.chest ? 'chest' : 'face') : lostFace(arrival, now) ? 'face' : heart && breath ? 'both' : breath ? 'breath' : 'heart';
   return { lost, hint: (seen ?? standing(said, now, heard))?.hint || FRAMING };
 }
 

@@ -24,6 +24,8 @@ Rule change for C5, 10 December 2026, still before any live reading. Head sample
 
 Change to the "signal lost" rule, 23 December 2026, still before any live reading. The rules above are unchanged. A card is also set aside when the signals are lost while it is up or in the nine seconds after. Until now any warning about the face or chest counted as that for a second and a half, even while every trace went on. From now on the traces decide: no pulse waveform or no chest trace for 3 s, or a warning about the face that stands for 3 s without a break. Once the cards have waited a minute in all for the pulse alone, a missing pulse no longer sets a card aside: that card is scored on its other signals. Why: `results/sdk-notes.md`. The score itself (`src/features.js`, `src/reader.js`, `src/protocol.js`) has not changed, but this rule decides which cards it sees, so the tag `reading-freeze` was made again at this change.
 
+Second change to the same rule, 23 December 2026, still before any live reading. While a warning about the chest stands, the SDK sends no face mesh either, so a card that comes up then is void ("face lost", above). Until now such a card was set aside without being shown again, and the cards went on. From now on the next card waits until the face mesh is back, and a card void for "face lost" is shown once more at the end of its pass, like one void for "signal lost". The void rules and the score are the same as before, but this changes which cards the score sees, so the tag was made again.
+
 ## Results
 
 None run on a person yet (23 December 2026). The same rules are tested on simulated readings in `test/reader.test.js`: talking (C1), a glance down with the eyes only (C5), and ordinary blinking that must void nothing (C4).
