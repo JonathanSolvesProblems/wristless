@@ -458,7 +458,7 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
 .watch-mark .wordmark { width: 190px; }
 .watch-say { display: grid; gap: 8px; }
 .watch-say h1 { font-size: var(--step-3); }
-.watch-say .lede { color: var(--muted); max-width: 46ch; min-height: 2.7em; }
+.watch-say .lede { color: var(--muted); max-width: 52ch; min-height: 2.7em; }
 /* the card on their screen now, so the table knows which mark is being written */
 .watch-card { width: 84px; height: 118px; }
 .watch-record { margin-top: 26px; }
