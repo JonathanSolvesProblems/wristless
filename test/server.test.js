@@ -152,3 +152,20 @@ test('a camera that never opened is not called one that stopped', async () => {
   assert.match((await ask(4790, '/api/start', { consent: true })).body, /couldn't reach Presage/);
   assert.equal((await json(4789, '/api/config')).busy, false);
 });
+
+test('a page whose connection drops tries again well before it says I was switched off', async () => {
+  serve(4787); await up(4787);
+  const first = await new Promise((res, rej) => { const r = http.get({ host: '127.0.0.1', port: 4787, path: '/api/events' }, (m) => m.once('data', (d) => { res(String(d)); r.destroy(); })); r.on('error', rej); });
+  const retry = Number(first.match(/^retry: (\d+)$/m)?.[1]);
+  const gone = Number(fs.readFileSync(path.join(ROOT, 'ui/app.js'), 'utf8').match(/const GONE_MS = (\d+)/)[1]);
+  assert.ok(retry > 0 && retry * 2 <= gone, `Firefox waits 5 s by itself, the page gives up after ${gone} ms, and I asked for ${retry}`);
+});
+
+test('erasing says whether a copy can be in the library, taken back or not', async () => {
+  const port = 4786, folder = path.join(ROOT, dir, String(port)); fs.mkdirSync(folder, { recursive: true });
+  const put = (id, more) => fs.writeFileSync(path.join(folder, `${id}.json`), JSON.stringify({ id, startedAt: 1, answer: { guess: 'QH', ranking: [{ card: 'QH' }], savedAt: 2 }, truth: { card: 'QH', at: 3 }, share: null, ...more }));
+  put('2026-01-01T10-00-00-000Z', {}); put('2026-01-01T11-00-00-000Z', { libraryId: 'f0e1d2c3b4' });
+  serve(port); await up(port);
+  assert.equal((await json(port, '/api/erase', { id: '2026-01-01T10-00-00-000Z' })).copied, false, 'never shared');
+  assert.equal((await json(port, '/api/erase', { id: '2026-01-01T11-00-00-000Z' })).copied, true, 'shared once, then taken back: it may still be online');
+});

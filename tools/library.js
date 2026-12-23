@@ -2,10 +2,10 @@
 //
 //   node tools/library.js          copy every shared reading from tmp/sessions into library/
 //   node tools/library.js --prune  the same, and remove library entries with no reading left here
-//   node tools/library.js check    fetch the published library, re-score every reading in it and
-//                                  compare (npm run check); --local checks library/ as it is here
+//   node tools/library.js check    fetch the published library into tmp/library-check, re-score every
+//                                  reading in it and compare (npm run check); --local checks library/
 //   node tools/library.js fetch    copy the published library (branch `library`) into library/
-//   node tools/library.js publish  export first, so what was taken back or erased is gone, then
+//   node tools/library.js publish  export first, so what was taken back or erased is gone, check it, then
 //                                  push library/ as the branch `library` and rebuild the page
 //
 // The published library lives on its own branch, one commit that each publish replaces, never
@@ -33,9 +33,11 @@ import { CARDS, BUFFER, TIMING } from '../src/protocol.js';
 import { freezeTime as freezeAt } from '../src/freeze.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LIB = path.resolve(ROOT, process.env.LIBRARY_DIR ?? 'library');
-const DATA = path.join(LIB, 'data');
-const SRC = path.resolve(ROOT, process.env.READINGS_DIR ?? 'tmp/sessions');
+const ownFolder = !process.env.LIBRARY_DIR;
+let LIB = path.resolve(ROOT, process.env.LIBRARY_DIR || 'library');
+let DATA = path.join(LIB, 'data');
+const useFolder = (dir) => { LIB = path.resolve(ROOT, dir); DATA = path.join(LIB, 'data'); };
+const SRC = path.resolve(ROOT, process.env.READINGS_DIR || 'tmp/sessions');
 
 // When the scoring was frozen (git tag reading-freeze). Readings before it are the pilot:
 // re-scoring them with later code may differ, and that is reported, not failed.
@@ -199,12 +201,14 @@ function publishLibrary() {
 }
 
 const cmd = process.argv[2];
-const ownFolder = !process.env.LIBRARY_DIR;
 if (cmd === 'fetch') fetchLibrary();
-else if (cmd === 'publish') { if (ownFolder && !fs.existsSync(LIB)) fetchLibrary({ quiet: true }); exportLibrary(); publishLibrary(); }
+else if (cmd === 'publish') { if (ownFolder && !fs.existsSync(LIB)) fetchLibrary({ quiet: true }); exportLibrary(); check(); publishLibrary(); } // a reading that scores differently now stops here, before anything is replaced
 else if (cmd === 'check') {
-  // what is published now, not a copy from an earlier check: readings get added and taken back
-  if (ownFolder && !process.argv.includes('--local') && !fetchLibrary() && listLibrary().length) console.log(`Checking the copy already in ${path.relative(ROOT, LIB)}, which may be out of date.`);
+  // what is published now, fetched beside library/ and never into it: library/ may hold readings waiting to go up
+  if (ownFolder && !process.argv.includes('--local')) {
+    useFolder('tmp/library-check');
+    if (!fetchLibrary()) { useFolder('library'); if (listLibrary().length) console.log('Checking library/ as it is on this laptop instead.'); }
+  }
   check();
 }
 else {

@@ -24,6 +24,7 @@ export function publicView(s, { library = false } = {}) {
     sheet,
     truth: s.truth?.card ?? null,
     shared: !!s.share,
+    ...(library ? {} : { copied: !!s.libraryId }), // shared at least once, so a copy may be online
   };
 }
 

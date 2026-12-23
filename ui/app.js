@@ -463,7 +463,10 @@ function armSheet(canvas = $('sheet'), state = sheetState) {
 
 // ---------- the library question ----------
 // Asked only once the card is told, never ticked for the player, never asked of a rehearsal.
-let readingSim = false, readingPlayer = '', readingShared = false;
+let readingSim = false, readingPlayer = '';
+// true once this reading was ever shared: a copy may be online, whether or not that yes still stands
+let readingCopied = false;
+const COPY_DOWN = ' If a copy is in the library, it comes down the next time the library is published.';
 function showShare(state) {
   const box = $('share');
   // only the laptop that publishes the library asks: on anyone else's, the reading has nowhere to go
@@ -471,7 +474,6 @@ function showShare(state) {
   box.classList.toggle('hidden', off);
   if (off) return;
   const shared = state === 'shared';
-  readingShared = shared;
   $('share-ask').classList.toggle('hidden', shared);
   $('share-yes').classList.toggle('hidden', shared);
   $('share-name-row').classList.toggle('hidden', shared || !readingPlayer);
@@ -482,6 +484,7 @@ function showShare(state) {
 async function setShared(share) {
   try {
     await post('/api/share', { id: readingId, share, withName: share && $('share-name').checked });
+    if (share) readingCopied = true;
     showShare(share ? 'shared' : 'ask');
     if (!share) $('share-yes').focus({ preventScroll: true });
   } catch (e) { $('share-said').textContent = e.message; $('share-done').classList.remove('hidden'); }
@@ -499,12 +502,12 @@ function showErase(state, kept) {
     $('erase-ask').textContent = $('truth-ask').classList.contains('hidden')
       ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote. The results I publish are totals only, never your reading by itself.'
       : 'Erase your signals, your sheet and your name from this laptop? I keep a short record: when you sat, and my order of the six cards.';
-    if (readingShared) $('erase-ask').textContent += ' The copy in the library comes down the next time the library is published.';
+    if (readingCopied) $('erase-ask').textContent += COPY_DOWN;
     $('erase-no').focus({ preventScroll: true });
   }
   if (state === 'done') {
     const g = kept?.guess ? byId(kept.guess) : null, t = kept?.truth ? byId(kept.truth) : null;
-    $('erase-done').textContent = `Erased. I kept a short record: when you sat, ${g ? `that I named the ${g.name}` : 'that I named no card'}${t ? `, and that you wrote the ${t.name}` : ''}. Nothing about your body.${kept?.shared ? ' The copy in the library comes down the next time the library is published.' : ''}`;
+    $('erase-done').textContent = `Erased. I kept a short record: when you sat, ${g ? `that I named the ${g.name}` : 'that I named no card'}${t ? `, and that you wrote the ${t.name}` : ''}. Nothing about your body.${kept?.copied ? COPY_DOWN : ''}`;
   }
 }
 async function eraseThis() {
@@ -549,7 +552,7 @@ function keptRow(r) {
   const what = make('span', 'what', when);
   what.append(make('i', '', `${r.simulated ? 'Rehearsal. ' : ''}${FATE[r.state]}${r.shared ? ', shared to the library' : ''}`));
   const erase = make('button', 'plain', 'Erase', () => {
-    const sure = make('p', 'sure', r.state === 'stopped' ? 'Erase everything it recorded?' : `Erase its signals, its sheet and the name? I keep when you sat, my order of the six cards${r.state === 'told' ? ' and the card you wrote' : ''}.${r.shared ? ' It leaves the library the next time that is published.' : ''}`);
+    const sure = make('p', 'sure', r.state === 'stopped' ? 'Erase everything it recorded?' : `Erase its signals, its sheet and the name? I keep when you sat, my order of the six cards${r.state === 'told' ? ' and the card you wrote' : ''}.${r.copied ? COPY_DOWN : ''}`);
     const yes = make('button', 'plain', 'Yes, erase it', async () => {
       try { await post('/api/erase', { id: r.id }); $('kept-msg').textContent = `Erased the reading of ${when}.`; if (stoppedId === r.id) { stoppedId = null; $('erase-stopped').classList.add('hidden'); } } catch (e) { $('kept-msg').textContent = e.message; }
       await showKept(); (($('kept-open').classList.contains('hidden')) ? $('start') : $('kept-open')).focus({ preventScroll: true });
@@ -565,10 +568,11 @@ function keptRow(r) {
 }
 
 // ---------- the reveal ----------
-function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, went, visitor }) {
+function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, copied, went, visitor }) {
   readingId = id;
   readingSim = !!(simulated ?? config.simulated);
   readingPlayer = (player ?? (LIBRARY ? '' : $('player').value) ?? '').trim();
+  readingCopied = !!copied;
   $('share-name').checked = false;
   showShare(truth && !LIBRARY ? (shared ? 'shared' : 'ask') : 'off');
   showErase('offer');

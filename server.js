@@ -465,7 +465,7 @@ function keptReadings() {
     let row = null;
     try {
       const s = JSON.parse(fs.readFileSync(path.join(READINGS, f), 'utf8'));
-      if (s.id && !s.erased) row = { id: s.id, at: s.startedAt, state: !s.answer ? 'stopped' : s.truth ? 'told' : 'untold', shared: !!s.share, simulated: !!s.simulated };
+      if (s.id && !s.erased) row = { id: s.id, at: s.startedAt, state: !s.answer ? 'stopped' : s.truth ? 'told' : 'untold', shared: !!s.share, copied: !!s.libraryId, simulated: !!s.simulated };
     } catch { /* not a reading, or one being written */ }
     keptRows.set(f, { mtimeMs, row });
   }
@@ -481,7 +481,7 @@ function eraseSaved(id) {
   eraseBroll(id);
   send({ type: 'erased', id }); // the table's chart wipes the traces it still shows
   const kept = s.erased ? s : eraseReading(s);
-  return { erased: true, shared: !!s.share, guess: kept.answer?.guess ?? null, truth: kept.truth?.card ?? null };
+  return { erased: true, copied: !!s.libraryId, guess: kept.answer?.guess ?? null, truth: kept.truth?.card ?? null };
 }
 
 function body(req) {
@@ -509,7 +509,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-      res.write(': hello\n\n');
+      res.write('retry: 1000\n\n'); // Firefox waits 5 s by itself, longer than the page waits before it says I was closed
       const watcher = url.searchParams.get('role') === 'watch';
       clients.add(res);
       if (!watcher) players.add(res);
