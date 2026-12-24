@@ -79,6 +79,8 @@ Check the camera and see which signals arrive, without the game. It says what it
 npm run camtest
 ```
 
+Then open [`tools/camtest-chart.html`](tools/camtest-chart.html) in your browser and give it the file the check saved: it draws your signals as they were measured, like the ten-signal chart in the demo video. That one is my own check of 10 December, and the page sends nothing anywhere.
+
 Rehearse the whole game with no camera and no key. The page asks which card you wrote and hands it to a simulated player, never to the reader, and says it's a rehearsal on every screen:
 
 ```bash
@@ -139,7 +141,7 @@ The planted controls, readings where the player breaks a rule on purpose (talks,
 
 ## Privacy
 
-**What the SDK sends.** All the measuring happens inside the SDK, on your laptop, and no video or picture is saved or sent. What is read off the face (expression scores, blinks, where the head and eyes point) stays on the laptop as numbers, unless the player shares the reading. Wristless itself sends nothing. While a reading runs, though, the SDK sends Presage, in the United States:
+**What the SDK sends.** All the measuring happens inside the SDK, on your laptop, and no video or picture is sent. None is saved either, except in the filming mode above (`npm run start:broll`). What is read off the face (expression scores, blinks, where the head and eyes point) stays on the laptop as numbers, unless the player shares the reading. Wristless itself sends nothing. While a reading runs, though, the SDK sends Presage, in the United States:
 
 - the player's **pulse rate and breathing rate**: once when each has settled, then about once a minute. Presage passes them to an AI model (Anthropic's), which writes a short note on them. The SDK calls this [LLM Insights](https://presagetech.com/docs/smartspectra-sdk/llm-insights), does it in every session, and has no way to turn it off. Wristless never uses the note: it counts that one arrived and drops it. The policy also names **heart rate variability**; Wristless never asks the SDK for that one, so I don't expect it to be sent, but I can't promise it. Presage keeps the numbers and the note for as long as the account behind your API key is open and deletes them within 60 days after it closes (backup copies expire within 90 days), so erasing a reading here doesn't reach them. What it has stripped of anything that points to a person or a laptop it may keep with no time limit, and use to improve its services, train its models and do research;
 - what it needs to check the key and fetch its models: the key, a scrambled id of the laptop, the SDK's version, the laptop's IP address;

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Your signals, from a camera check</title>
+<!-- Draws the file `npm run camtest` saves (tmp/camtest-<time>.json), each signal at the time it was measured,
+     at the speed it happened. Open this page in a browser and give it the file: nothing is uploaded, it is read here.
+     The ten-signal chart in the demo video is drawn the same way, from my own recording of 10 December 2026. -->
+<style>
+@font-face{font-family:Besley;src:url(../ui/fonts/besley-latin.woff2) format('woff2');font-weight:400 900}
+@font-face{font-family:Besley;src:url(../ui/fonts/besley-italic-latin.woff2) format('woff2');font-weight:400 900;font-style:italic}
+body{margin:0;min-height:100vh;background:#25100e;color:#efe6d2;font:20px/1.45 Besley,serif}
+main{max-width:1280px;margin:0 auto;padding:32px 24px}
+h1{margin:0;font-size:38px}
+p{margin:6px 0 20px;color:#c9b99f;max-width:70ch}
+label,button{display:inline-block;padding:10px 18px;border:1px solid #e8b970;color:#e8b970;background:none;font:inherit;cursor:pointer}
+input{position:absolute;opacity:0;width:1px}
+input:focus-visible+label,button:focus-visible{outline:3px solid #efe6d2;outline-offset:3px}
+canvas{display:block;width:100%;margin-top:24px}
+#said{margin:16px 0 0}
+</style>
+<main>
+<h1>Ten signals, one laptop webcam</h1>
+<p>Run <code>npm run camtest</code>, then give me the file it saved in <code>tmp/</code>. I read it in this page and send it nowhere. A trace is faint while Presage isn't sure of it.</p>
+<input type="file" id="file" accept=".json,application/json"><label for="file">Choose the camtest file</label>
+<button id="again" hidden>Play it again</button>
+<p id="said" role="status"></p>
+<canvas id="c" width="1920" height="900" role="img" aria-label="Pulse waveform, chest and belly breathing, skin response estimate, blinks, talking, expression scores and head direction, drawn over time"></canvas>
+</main>
+<script>
+const W = 14, X0 = 640, X1 = 1880; // seconds on the paper, and where it sits
+const cx = document.getElementById('c').getContext('2d'), $ = (id) => document.getElementById(id);
+const ROWS = [
+  { k: 'ap', n: 'ARTERIAL_PRESSURE_TRACE', l: 'pulse waveform', h: 150 },
+  { k: 'chest', n: 'CHEST_BREATHING', l: 'chest breathing', h: 112 },
+  { k: 'belly', n: 'ABDOMEN_BREATHING', l: 'belly breathing', h: 112 },
+  { k: 'eda', n: 'EDA_TRACE', l: 'skin response estimate', h: 112 },
+  { k: 'blink', n: 'BLINKING', l: 'blinks', h: 60 },
+  { k: 'talk', n: 'TALKING', l: 'talking', h: 60 },
+  { k: 'expr', n: 'EXPRESSIONS', l: 'expression scores', h: 100 },
+  { k: 'head', n: 'FACE_LANDMARKS', l: 'face mesh: where the head points', h: 100 },
+];
+let ch = {}, end = 0, run = 0;
+
+function load(rec) {
+  ch = {};
+  for (const s of rec.samples) (ch[s.ch] ??= []).push({ ...s, x: (s.t - rec.t0) / 1000 });
+  end = Math.max(...rec.samples.map((s) => (s.t - rec.t0) / 1000));
+  for (const r of ROWS) {
+    const v = ch[r.k] ?? [], line = (get) => v.map((s) => ({ x: s.x, v: get(s), stable: s.stable }));
+    r.series = r.k === 'expr' ? Object.keys(v[0]?.scores ?? {}).map((n) => line((s) => s.scores[n])) : r.k === 'head' ? ['yaw', 'pitch'].map((n) => line((s) => s[n])) : [v];
+    if (r.k === 'head') r.series = r.series.map((q) => { const m = q.map((s) => s.v).sort((a, b) => a - b)[q.length >> 1]; return q.map((s) => ({ ...s, v: s.v - m })); });
+    const all = r.series.flat().map((s) => s.v).filter(Number.isFinite).sort((a, b) => a - b); // a few wild samples must not flatten the rest
+    r.lo = all[Math.floor(all.length * 0.004)] ?? 0; r.hi = all[Math.floor(all.length * 0.996)] ?? 1;
+  }
+}
+
+function draw(now) {
+  cx.clearRect(0, 0, 1920, 900);
+  const px = (x) => X1 - (now - x) / W * (X1 - X0);
+  let y = 60;
+  cx.fillStyle = '#e8b970'; cx.font = '800 40px Besley'; cx.textAlign = 'right';
+  const p = (ch.pulse ?? []).filter((s) => s.x <= now).pop(), b = (ch.brate ?? []).filter((s) => s.x <= now && s.stable && now - s.x < 3).pop();
+  cx.fillText(`${now.toFixed(1)} s   ${p ? Math.round(p.v) : '--'} beats a minute   ${b ? Math.round(b.v) : '--'} breaths a minute`, X1, 42);
+  cx.textAlign = 'left';
+  for (const r of ROWS) {
+    const mid = y + r.h / 2, py = (v) => y + r.h - 10 - (v - r.lo) / (r.hi - r.lo || 1) * (r.h - 20);
+    cx.globalAlpha = 1; cx.fillStyle = '#efe6d2'; cx.font = '700 21px Consolas, monospace'; cx.fillText(r.n, 20, mid - 1);
+    cx.fillStyle = '#c9b99f'; cx.font = 'italic 24px Besley'; cx.fillText(r.l, 20, mid + 25);
+    cx.strokeStyle = '#4a2a22'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(20, y + r.h); cx.lineTo(X1, y + r.h); cx.stroke();
+    cx.save(); cx.beginPath(); cx.rect(X0, y, X1 - X0, r.h); cx.clip(); cx.strokeStyle = cx.fillStyle = '#efe6d2';
+    if (r.k === 'blink' || r.k === 'talk') { for (const s of r.series[0]) if (s.on && s.x <= now && s.x >= now - W) cx.fillRect(px(s.x) - 1.5, y + 12, 5, r.h - 24); }
+    else for (const q of r.series) {
+      let last = null;
+      for (const s of q) {
+        if (s.x < now - W || s.x > now) continue;
+        if (last && s.x - last.x < 0.35) { cx.globalAlpha = s.stable ? 1 : 0.45; cx.lineWidth = s.stable ? 3 : 2; cx.beginPath(); cx.moveTo(px(last.x), py(last.v)); cx.lineTo(px(s.x), py(s.v)); cx.stroke(); }
+        last = s;
+      }
+    }
+    cx.restore(); y += r.h;
+  }
+}
+
+function play() {
+  const mine = ++run, from = performance.now();
+  const step = (t) => { if (mine !== run) return; const now = Math.min((t - from) / 1000, end); draw(now); if (now < end) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+$('again').onclick = play;
+$('file').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { load(JSON.parse(await f.text())); $('said').textContent = `${f.name}: ${Math.round(end)} seconds.`; $('again').hidden = false; play(); }
+  catch { $('said').textContent = "I can't read that file. It should be a camtest-<time>.json."; }
+};
+</script>
+</html>
