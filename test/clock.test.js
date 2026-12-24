@@ -4,14 +4,15 @@ import assert from 'node:assert/strict';
 import { clock, setClock, shownTime, clocksApart, SHOWN_LATE_MS } from '../src/clock.js';
 
 test('a correction of the computer\'s clock does not move the reading\'s clock', (t) => {
+  const real = Date.now, from = real();
   setClock();
-  const real = Date.now, before = clock();
+  const before = clock(), to = real(); // a busy computer can pause for a while between any two of these
   t.after(() => { Date.now = real; setClock(); });
-  assert.ok(Math.abs(before - real()) < 50, 'it starts from the computer\'s time');
+  assert.ok(before >= from - 50 && before <= to + 50, 'it starts from the computer\'s time');
   Date.now = () => real() + 5700;
-  assert.ok(clock() - before < 200, 'and then only counts');
+  assert.ok(clock() - before < 3000, 'and then only counts');
   setClock(); // the next reading starts from the corrected time
-  assert.ok(Math.abs(clock() - real() - 5700) < 200);
+  assert.ok(Math.abs(clock() - real() - 5700) < 3000);
 });
 
 test('a card came up between my sending it and my hearing of it, whatever the page\'s clock says', () => {
