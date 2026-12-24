@@ -14,6 +14,27 @@ You can also play the reader, with no camera and no key: [jonathansolvesproblems
 
 Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09), December 2026.
 
+## What it looks like
+
+Every picture here is the real app, on made-up signals: a rehearsal, or a practice sheet from the library. The line at the top of each screen says which.
+
+| | |
+|---|---|
+| ![The first screen: the wordmark, "Think of a card", a fan of six cards and an 1878 engraving of a wrist laced into a pulse recorder](preview/01-start.webp) | ![The settle screen: Ludwig's 1847 recording drum with a pulse drawn on it, beside "Let me learn your normal first"](preview/02-settle.webp) |
+| **Start.** Six cards. You pick one, write it down and tell nobody. | **Settle.** Your live pulse draws itself on an 1847 recording drum while Wristless learns your normal. |
+| ![The King of Diamonds alone on the screen, above it "Give nothing away. Stay still."](preview/03-card.webp) | ![The hold screen: "I lost sight of your face for a moment"](preview/04-hold.webp) |
+| **The cards.** One at a time, three passes, a new order each time. This is all the player sees. | **The hold.** When a signal stops, the cards wait and it says what it lost. |
+| ![The table's chart: breathing, pulse and skin response scrolling, each card marked where it came up](preview/05-watch.webp) | ![The answer: "Your card is the Queen of Hearts", and the moment the skin response rose](preview/06-answer.webp) |
+| **For the table.** On a second screen, the people watching get the trace the player can't see. | **The answer.** Your card, and the second you gave it away. |
+| ![The whole reading as three strips, one for each pass](preview/07-sheet.webp) | ![A miss: "I'm torn between two. I'll say the Ten of Spades", then "I missed" and what fooled it](preview/08-miss.webp) |
+| **The sheet.** The whole reading, one strip for each pass. | **A miss.** It says so, and shows what fooled it. |
+| ![A practice sheet writing itself, with six cards to call](preview/09-race.webp) | ![The end of the race: "You called it after 2 cards. I'd have needed 10, so you were quicker than I was."](preview/10-race-answer.webp) |
+| **The library.** A sheet writes itself again and you call the card. | **The race.** Then you see which of you needed fewer cards. |
+
+![Three phone screens: the library's first page, a practice sheet writing itself, and the answer](preview/11-phone.webp)
+
+The library works on a phone too, in light or dark.
+
 ## Trying it
 
 - **No camera, no key:** the [library](https://jonathansolvesproblems.github.io/wristless/). Pick a sheet (the practice ones are made up), start the drum and call the card as soon as you see it. Then see what Wristless said, what the player wrote, and which of you needed fewer cards.
@@ -109,6 +130,8 @@ npm run e2e
 ```
 
 ## Results
+
+**There are none yet.** Nobody has sat for a full reading so far, me included, and [`results/summary.json`](results/summary.json) says zero. What exists is a 55 second live test of the SDK on me ([`results/sdk-notes.md`](results/sdk-notes.md)), nine strangers' heartbeats from PhysioNet that I chose the heart measure on ([`results/heart-measure.txt`](results/heart-measure.txt)), and simulated readings, which test the code and say nothing about people.
 
 `npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it (planted controls, below, are totalled apart, by kind), and it says how many more ended with me naming a card and the player never telling theirs, and how many ended without my naming one (stopped early, or too many cards set aside). The scoring was frozen before the first live reading, at the git tag `reading-freeze`; what I changed before that, and why, is in [`results/controls.md`](results/controls.md). Readings taken after the tag was made are graded. If the scoring ever has to change, the tag is made again at that moment and every earlier reading counts as pilot, reported apart. The file is public, so it holds totals only: no line about any one reading. That list is written to `tmp/`, which is not in git.
 

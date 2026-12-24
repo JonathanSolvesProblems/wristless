@@ -12,7 +12,7 @@ import { asItWent } from '../src/running.js';
 import { publicView } from '../src/public.js';
 
 const SHEETS = [
-  { truth: '10S', seed: 34, effect: 0.5, level: 'easy' },
+  { truth: '10S', seed: 286, effect: 0.5, level: 'easy' },
   { truth: 'AS', seed: 75, effect: 0.2, level: 'hard' },
   { truth: '7D', seed: 149, effect: 0.1, level: 'hardest' },
 ];

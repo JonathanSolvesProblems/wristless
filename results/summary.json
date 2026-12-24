@@ -1,0 +1,59 @@
+{
+ "scoredOn": "2026-12-23",
+ "simulated": false,
+ "frozenAt": "2026-12-24T00:47:47.000Z",
+ "namedPlayers": 0,
+ "graded": {
+  "readings": 0,
+  "hits": 0,
+  "top2": 0,
+  "chance": {
+   "hit": 0,
+   "top2": 0
+  },
+  "meanRankOfTruth": null,
+  "erased": 0,
+  "rescored": {
+   "readings": 0,
+   "sameAsLive": 0,
+   "lykkenHits": 0,
+   "voidedPasses": 0,
+   "bySignal": {
+    "chestSuppression": 0,
+    "bellySuppression": 0,
+    "heartSlowing": 0,
+    "skinRise": 0,
+    "blinkHold": 0,
+    "faceFlicker": 0
+   }
+  }
+ },
+ "pilot": {
+  "readings": 0,
+  "hits": 0,
+  "top2": 0,
+  "chance": {
+   "hit": 0,
+   "top2": 0
+  },
+  "meanRankOfTruth": null,
+  "erased": 0,
+  "rescored": {
+   "readings": 0,
+   "sameAsLive": 0,
+   "lykkenHits": 0,
+   "voidedPasses": 0,
+   "bySignal": {
+    "chestSuppression": 0,
+    "bellySuppression": 0,
+    "heartSlowing": 0,
+    "skinRise": 0,
+    "blinkHold": 0,
+    "faceFlicker": 0
+   }
+  }
+ },
+ "untold": 0,
+ "stopped": 0,
+ "controls": []
+}
