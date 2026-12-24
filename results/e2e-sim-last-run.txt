@@ -1,24 +1,59 @@
 # Last run of npm run e2e (simulated sensor; checks the pipeline, says nothing about real people)
-# 2026-12-23T23:10Z, node v24.22.3
+# 2026-12-23T23:57Z, node v24.22.3
 
 PASS  config says simulated, needs no key  (Simulated sensor)
 PASS  the watchers' chart is served at /watch
-PASS  reading starts  (sim-2026-12-23T23-03-27-371Z)
+[   0.5 s] program
+PASS  reading starts  (sim-2026-12-23T23-57-47-639Z)
+[   0.5 s] settle
 PASS  a second reading is refused while one runs  (A reading is already running.)
-PASS  answer saved before the card is entered  (saved 2026-12-23T23:08:50.666Z)
+[   0.8 s] validation 0
+[  35.9 s] reading
+[  37.4 s] card 1 of 19: JK (pass 0)
+[  51.5 s] card 2 of 19: 10S (pass 1)
+[  65.5 s] card 3 of 19: 7D (pass 1)
+[  70.8 s] validation: Simulated: face not found. 1
+[  74.6 s] progress
+[  75.2 s] hold: Simulated: face not found.
+[  82.1 s] validation 0
+[  82.1 s] advice
+[  85.4 s] resume
+[  86.9 s] card 4 of 20: QH (pass 1)
+[ 100.9 s] card 5 of 20: 4C (pass 1)
+[ 114.9 s] card 6 of 20: KD (pass 1)
+[ 131.0 s] card 7 of 20: AS (pass 1)
+[ 145.1 s] card 8 of 20: 7D (pass 1)
+[ 159.1 s] card 9 of 20: 4C (pass 2)
+[ 173.1 s] card 10 of 20: 10S (pass 2)
+[ 187.1 s] card 11 of 20: 7D (pass 2)
+[ 201.1 s] card 12 of 20: AS (pass 2)
+[ 215.1 s] card 13 of 20: KD (pass 2)
+[ 229.8 s] card 14 of 20: QH (pass 2)
+[ 244.7 s] card 15 of 20: 4C (pass 3)
+[ 258.7 s] card 16 of 20: AS (pass 3)
+[ 272.8 s] card 17 of 20: QH (pass 3)
+[ 286.8 s] card 18 of 20: 7D (pass 3)
+[ 300.8 s] card 19 of 20: 10S (pass 3)
+[ 314.8 s] card 20 of 20: KD (pass 3)
+[ 329.7 s] answer: QH (margin 1.533), ranking QH 10S 4C AS 7D KD
+PASS  answer saved before the card is entered  (saved 2026-12-24T00:03:16.517Z)
 PASS  saved file is marked simulated, card not in it
 PASS  three passes shown  (cards per pass 7, 6, 6)
 PASS  every card reported as shown
-PASS  late and repeated reports do not move a card  (shown 32 to 36 ms after sending)
+PASS  a correction of the computer's clock moves no card  (clock moved 5700 ms after 200 s, cards by 12 ms at most)
+PASS  wrong and repeated reports do not move a card  (shown 7 to 46 ms after sending)
 PASS  the reading keeps its own event log for replay  (49 events)
-PASS  settled no sooner than the protocol allows  (35.2 s of settle)
+PASS  settled no sooner than the protocol allows  (35.4 s of settle)
 PASS  every card I lost sight of was shown again  (1 lost)
 PASS  the signal loss was caught (hold, or card marked and shown again)  (holds 1, interrupted 1, retries 1, voids 1)
 PASS  the hold says what is missing, then that it is back, before the cards go on  (face > back)
-PASS  sheet built for the reveal, three passes  (tell {"i":13,"series":2,"at":72023,"clock":"3:08","signal":"skinRise","sentence":"Whe)
-PASS  the watchers' chart got every card and the skin trace  (20 cards, 589 skin lines)
+PASS  sheet built for the reveal, three passes  (tell {"i":13,"series":2,"at":72706,"clock":"3:12","signal":"skinRise","sentence":"Whe)
+PASS  the watchers' chart got every card and the skin trace  (20 cards, 547 skin lines)
+[ 335.9 s] needed
 PASS  the table hears how many cards I needed, the same as from the saved file  (from card 4 of 19 on)
 PASS  card entered  ({"hit":true,"topTwo":true,"rankOfTruth":1})
+[ 337.8 s] told
+PASS  the table hears which card it was
 PASS  card cannot be entered twice  (The card for this reading was already recorded.)
 PASS  truth written after the answer
 PASS  public reading marked simulated, no raw samples
@@ -26,14 +61,15 @@ PASS  a rehearsal cannot go into the public library  (A rehearsal stays out of t
 PASS  a real summary ignores simulated readings
 PASS  the published summary holds totals, no line about one reading
 PASS  re-scoring gives the same answer as the live one  (live QH, re-scored QH, truth QH)
-Scoring frozen 2026-12-23T22:17:55.000Z (tag reading-freeze).
+Scoring frozen 2026-12-23T23:57:12.000Z (tag reading-freeze).
 Graded: named the card live in 1 of 1 readings (chance 0.2), top two 1 (chance 0.3), mean rank of the true card 1 (chance 3.5).
   rescored with today's code (1 with signals): same answer as live in 1; Lykken points named it 1; each signal alone: chestSuppression 1, bellySuppression 1, heartSlowing 1, skinRise 1, blinkHold 0, faceFlicker 0; 1 passes not counted.
 Pilot: no readings.
 Every player I named a card for told me theirs.
-1 named players. Wrote tmp\sim-e2e-4821-sim.json (totals) and tmp\sim-e2e-4821-sim-rows.json (one line per reading, stays here).
+1 named players. Wrote tmp\sim-e2e-4850-sim.json (totals) and tmp\sim-e2e-4850-sim-rows.json (one line per reading, stays here).
 PASS  a request from another site cannot start the camera  (text/plain 403, other origin 403)
 PASS  erasing keeps a short record: the answer and the card, no signals, no name  ({"erased":true,"copied":false,"guess":"QH","truth":"QH"})
+[ 339.7 s] erased
 PASS  the table's chart is told to wipe an erased reading
 PASS  an erased reading cannot be opened again  (This reading was erased.)
 PASS  an erased reading still counts, with the answer said live
@@ -43,4 +79,4 @@ PASS  a kept reading can be erased from the list
 
 Simulated player wrote QH; Wristless named QH (rank of the true card 1). The simulation only checks the pipeline; it says nothing about real people.
 
-33 of 33 checks passed.
+35 of 35 checks passed.
