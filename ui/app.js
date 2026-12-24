@@ -789,7 +789,7 @@ function holdSay(ev) {
 // the two rates the SDK gives while I learn your normal, said plainly, never judged
 function showRates(ev) {
   const pulse = ev.pulse && ev.pulse.conf >= 50 ? Math.round(ev.pulse.v) : null;
-  const breath = ev.breath && ev.breath.conf >= 50 ? Math.round(ev.breath.v) : null;
+  const breath = ev.sure && ev.breath?.conf >= 50 ? Math.round(ev.breath.v) : null;
   const parts = [pulse && `Your heart: ${pulse} beats a minute.`, breath && `Your breathing: ${breath} breaths a minute.`].filter(Boolean);
   const text = parts.join(' ');
   if ($('rates').textContent !== text) $('rates').textContent = text;
