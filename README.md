@@ -14,12 +14,6 @@ You can also play the reader, with no camera and no key: [jonathansolvesproblems
 
 Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09), December 2026.
 
-## Watch it
-
-[![The demo video's cover: "A mentalist in my webcam", beside a rehearsal's answer screen](preview/video-demo.webp)](https://youtu.be/LJ3BBecpO98)
-
-**[The demo, 99 seconds](https://youtu.be/LJ3BBecpO98).** Nobody has sat for a full reading yet, so the player and the full readings in it are simulated, and a strip on the picture says so each time. The ten signals at 0:21 are mine, measured by the SDK in a live test on 10 December.
-
 ## What it looks like
 
 Every picture here is the real app, on made-up signals: a rehearsal, or a practice sheet from the library. The line at the top of each screen says which.
