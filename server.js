@@ -79,7 +79,12 @@ function startBroll(id) {
   p.on('exit', (code, signal) => {
     films.delete(p);
     filmOf.delete(id);
-    if (discard) { fs.rmSync(file, { force: true }); console.log(`B-roll: erased ${path.relative(ROOT, file)}, as its player asked`); return; }
+    if (discard) {
+      // another program can still hold the film open: say where it is, never stop the server over it
+      try { fs.rmSync(file, { force: true, maxRetries: 5, retryDelay: 200 }); console.log(`B-roll: erased ${path.relative(ROOT, file)}, as its player asked`); }
+      catch (e) { console.error(`B-roll: COULD NOT erase ${path.relative(ROOT, file)} (${e.code}). Close the program that has it open and delete the file.`); }
+      return;
+    }
     console.log(code === 0 ? `B-roll saved: ${path.relative(ROOT, file)}` : `B-roll: ffmpeg stopped (${signal ?? `code ${code}`}), ${path.relative(ROOT, file)} may not play. ${err.slice(-300)}`);
   });
   console.log(`B-roll: filming the screen to ${path.relative(ROOT, file)}`);
@@ -101,7 +106,10 @@ function eraseBroll(id) {
   if (b) { clearTimeout(b.timer); brolls.delete(id); }
   const film = filmOf.get(id);
   if (film) film.discard();
-  else fs.rmSync(path.join(BROLL_DIR, `${id}.mp4`), { force: true });
+  else {
+    try { fs.rmSync(path.join(BROLL_DIR, `${id}.mp4`), { force: true }); }
+    catch { throw new Error('Nothing is erased yet: the film of this reading is open in another program. Close it and erase again.'); }
+  }
 }
 // a later call moves the stop: the reveal sets one a minute out, telling the card brings it closer
 function stopBroll(id, afterMs = 0) {
@@ -129,10 +137,16 @@ let session = null; // the reading in progress
 let simRuns = 0; // simulated readings started since the server started
 
 function sessionFile(id) { return path.join(READINGS, `${id}.json`); }
+// written beside the file, then put in its place, so a reading is never left cut off halfway
+function writeWhole(f, obj) {
+  const part = `${f}.part`;
+  fs.writeFileSync(part, JSON.stringify(obj));
+  fs.renameSync(part, f);
+}
 function save(s) {
   fs.mkdirSync(READINGS, { recursive: true });
   const { handle, timers, nextStep, closed, stopped, ...rest } = s; // eslint-disable-line no-unused-vars
-  fs.writeFileSync(sessionFile(s.id), JSON.stringify(rest));
+  writeWhole(sessionFile(s.id), rest);
 }
 
 // Turns the camera off. With a reason it also ends the reading there. The SDK can take seconds
@@ -452,7 +466,7 @@ function recordTruth(id, card) {
   if (s.truth) throw new Error('The card for this reading was already recorded.');
   if (!CARDS.some((c) => c.id === card)) throw new Error('Unknown card.');
   s.truth = { card, at: clock() };
-  fs.writeFileSync(f, JSON.stringify(s));
+  writeWhole(f, s);
   stopBroll(id, 10000); // the verdict lands, then the filming stops
   if (s.answer.guess) send({ type: 'told', id, guess: s.answer.guess, card }); // so the table knows who won
   return { hit: s.answer.guess === card, topTwo: s.answer.ranking.slice(0, 2).some((r) => r.card === card), rankOfTruth: s.answer.ranking.findIndex((r) => r.card === card) + 1 };
@@ -476,7 +490,7 @@ function setShare(id, { share, withName }) {
   if (!s.truth) throw new Error('Tell me your card first, so whoever reads this can check me.');
   if (share === true) s.libraryId ??= newLibraryId(); // kept if they take it back, so the export can remove it
   s.share = share === true ? { at: clock(), withName: withName === true && !!s.player } : null;
-  fs.writeFileSync(f, JSON.stringify(s));
+  writeWhole(f, s);
   return { shared: !!s.share, withName: !!s.share?.withName };
 }
 
@@ -522,10 +536,11 @@ function eraseCopy(pid) {
 function eraseSaved(id) {
   if (session?.id === id) throw new Error('This reading is still running. Stop it first.');
   const { f, s } = openSaved(id);
-  if (!s.erased) fs.writeFileSync(f, JSON.stringify(eraseReading(s)));
-  if (unheard?.id === id) unheard = null;
+  // the film and the library copy first: if one can't go, the reading stays on the list to try again
   eraseBroll(id);
   if (s.libraryId) eraseCopy(s.libraryId);
+  if (!s.erased) writeWhole(f, eraseReading(s));
+  if (unheard?.id === id) unheard = null;
   send({ type: 'erased', id }); // the table's chart wipes the traces it still shows
   const kept = s.erased ? s : eraseReading(s);
   return { erased: true, copied: !!s.libraryId, guess: kept.answer?.guess ?? null, truth: kept.truth?.card ?? null };

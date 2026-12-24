@@ -67,6 +67,7 @@ test('a miss its player erased still counts as a miss, scored with the answer sa
   // made-up readings in the same folder, scored under the same name, stay out of the real files
   fs.writeFileSync(path.join(src, 'sim-1.json'), JSON.stringify({ ...reading({ truth: 'QH', seed: 21 }), id: 'sim-1', simulated: { seed: 21, drops: [] } }));
   const score = (...more) => execFileSync(process.execPath, [path.join(ROOT, 'tools/score.js'), src, 'erase-test', ...more], { cwd: dir, encoding: 'utf8' });
+  fs.writeFileSync(path.join(src, 'cut.json'), '{"id":"cut","samples":['); // cut off halfway: named, and the rest still counts
   score();
   score('--simulated');
   const sum = JSON.parse(fs.readFileSync(path.join(dir, 'results', 'erase-test.json'), 'utf8'));
@@ -75,6 +76,7 @@ test('a miss its player erased still counts as a miss, scored with the answer sa
   assert.equal(sum.untold, 2, 'but they are counted, erased or not, so walking away hides no miss');
   assert.equal(sum.stopped, 2, 'and so are the ones that ended before I named anything');
   assert.equal(all.erased, 1);
+  assert.equal(sum.unreadable, 1);
   assert.equal(all.hits, kept.answer.guess === '7D' ? 1 : 0, 'the erased miss is not a hit');
   assert.equal(all.rescored.readings, 1, 'only the kept reading has signals to score again');
   const text = fs.readFileSync(path.join(dir, 'results', 'erase-test.json'), 'utf8');

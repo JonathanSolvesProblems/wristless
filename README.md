@@ -1,6 +1,6 @@
 # Wristless
 
-**Think of a card. Wristless finds it from your breath and your heartbeat, through a webcam, without touching you.**
+**Think of a card. Wristless tries to find it from your breath and your heartbeat, through a webcam, without touching you.**
 
 ![The answer screen: "Your card is the Queen of Hearts", the seconds around the moment that gave it away, and the question "Which card did you write?"](docs/rehearsal.webp)
 
@@ -99,7 +99,7 @@ npm run publish-library   # put library/ on GitHub and rebuild the page
 npm run site              # or build the page locally into site/
 ```
 
-The library is published as the branch `library`: one commit holding only `library/`, replaced at every publish, so a reading its player takes back or erases is gone from the branch at the next publish instead of staying in its history. Three limits I can't remove: GitHub can still serve an old commit for a while to anyone who has its exact id, it keeps the files each page was built from for a day, and anyone who downloaded the library before keeps their copy. `library/` is not part of `main`. The page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) is built from that branch by `.github/workflows/pages.yml`.
+The library is published as the branch `library`: one commit holding only `library/`, replaced at every publish, so a reading its player takes back or erases is gone from the branch at the next publish instead of staying in its history. Three limits I can't remove: GitHub can still show an old commit for a while, and the repository's public activity lists its id, so someone who goes looking can find it; it keeps the files each page was built from for a day; and anyone who downloaded the library before keeps their copy. `library/` is not part of `main`. The page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) is built from that branch by `.github/workflows/pages.yml`.
 
 The practice sheets on the page come from [`tools/practice.js`](tools/practice.js): made-up signals from fixed seeds, scored by the same code as a person's reading. They are drawn when the page is built, they never enter `library/`, and no count includes them. One of the three is a card Wristless gets wrong.
 

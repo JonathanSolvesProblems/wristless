@@ -40,11 +40,14 @@ const frozenAt = freezeTime(ROOT);
 const localDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 const rows = [], controlRows = [];
+let unreadable = 0; // a file cut off halfway: named, never counted
 let untold = 0; // I named a card, and the player never told me theirs
 let stopped = 0; // ended before I named anything: the player, a closed page, a lost signal, or too many cards set aside
 const names = new Set();
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
-  const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+  let s;
+  try { s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); }
+  catch (e) { unreadable++; console.error(`Could not read ${f} (${e.message}): not in these totals.`); continue; }
   if (!!s.simulated !== SIMULATED) continue;
   if (!s.answer?.guess) { stopped++; continue; }
   // nothing to grade, but said out loud: walking away from a miss must not hide it
@@ -125,6 +128,7 @@ const summary = {
   untold, // answered readings, erased ones included, whose card was never told: not graded, not hidden
   stopped, // ended before I named a card, erased ones included: nothing to grade
   controls,
+  ...(unreadable && { unreadable }), // session files I could not read, left out of every line above
 };
 
 // a simulated summary is a check on the pipeline, not a result: it stays out of results/, and

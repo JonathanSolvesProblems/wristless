@@ -192,6 +192,23 @@ test('a page can tell that I was closed and started again, however fast', async 
   assert.equal(a, b, 'the same run says the same'); assert.notEqual(await said(), a);
 });
 
+test('a film that cannot go keeps its reading on the list, and says so', async () => {
+  const port = 4787, folder = path.join(ROOT, dir, String(port)), id = '2026-01-01T12-00-00-000Z'; fs.mkdirSync(folder, { recursive: true });
+  const f = path.join(folder, `${id}.json`), whole = JSON.stringify({ id, startedAt: 1, samples: [[1, 2]], answer: { guess: 'QH', ranking: [{ card: 'QH' }], savedAt: 2 }, truth: { card: 'QH', at: 3 }, share: null });
+  fs.writeFileSync(f, whole);
+  const film = path.join(ROOT, 'broll', `${id}.mp4`); // a folder in the film's place can't be erased as a file, like a film open in a player
+  fs.mkdirSync(film, { recursive: true });
+  try {
+    serve(port); await up(port);
+    assert.match((await json(port, '/api/erase', { id })).error, /Nothing is erased yet/);
+    assert.equal(fs.readFileSync(f, 'utf8'), whole, 'the reading is as it was');
+    fs.rmSync(film, { recursive: true });
+    assert.equal((await json(port, '/api/erase', { id })).erased, true, 'and the second try takes it');
+    assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).samples, undefined);
+    assert.deepEqual(fs.readdirSync(folder).filter((n) => n.endsWith('.part')), []);
+  } finally { fs.rmSync(film, { recursive: true, force: true }); }
+});
+
 test('erasing takes the library copy on this laptop too, and says whether one can be online', async () => {
   const port = 4786, folder = path.join(ROOT, dir, String(port)), library = path.join(ROOT, dir, 'library'); fs.mkdirSync(folder, { recursive: true });
   fs.mkdirSync(path.join(library, 'data'), { recursive: true });

@@ -60,7 +60,11 @@ function exportLibrary() {
   if (!fs.existsSync(SRC)) { console.log(`No readings in ${path.relative(ROOT, SRC)} yet.`); return; }
   fs.mkdirSync(DATA, { recursive: true });
   const frozenAt = freezeTime();
-  const sessions = fs.readdirSync(SRC).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(SRC, f), 'utf8')));
+  const sessions = fs.readdirSync(SRC).filter((f) => f.endsWith('.json')).flatMap((f) => {
+    // a file cut off halfway must not keep an erased reading online
+    try { return [JSON.parse(fs.readFileSync(path.join(SRC, f), 'utf8'))]; }
+    catch (e) { console.error(`Could not read ${path.relative(ROOT, path.join(SRC, f))} (${e.message}), so I went on without it. If it was shared, its copy in the library stays until --prune.`); return []; }
+  });
   let added = 0, removed = 0;
   const known = new Set();
   const filesOf = (pid) => [path.join(LIB, `${pid}.json`), path.join(DATA, `${pid}.json.gz`)];

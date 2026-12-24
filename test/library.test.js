@@ -49,6 +49,17 @@ test('a check or a fetch that cannot reach GitHub fails, and leaves the last res
   assert.equal(fs.readFileSync(path.join(work, 'results/library.json'), 'utf8'), '{"readings":4}');
 });
 
+test('a session file cut off halfway is named, and what was taken back still comes down', () => {
+  const { work, tool, online } = project('cut', { 'library/index.json': '{"readings":[]}', 'library/bbbbbbbbbb.json': '{"id":"bbbbbbbbbb","date":"2026-12-24","player":null}', 'library/data/bbbbbbbbbb.json.gz': 'signals' });
+  git(work, 'tag', '-a', 'reading-freeze', '-m', 'frozen');
+  put(work, 'tmp/sessions/cut.json', '{"id":"cut","samples":[');
+  put(work, 'tmp/sessions/back.json', JSON.stringify({ id: 'back', libraryId: 'bbbbbbbbbb', share: null, startedAt: 1, answer: { guess: 'QH', ranking: [], savedAt: 2 }, truth: { card: 'QH', at: 3 }, samples: [], presentations: [] }));
+  const r = tool('publish');
+  assert.equal(r.code, 0, r.said);
+  assert.match(r.said, /Could not read .*cut\.json/, 'it says which file');
+  assert.deepEqual(online(), ['library/index.json'], 'the one taken back is gone');
+});
+
 test('a reading that scores differently is left out of what is published, and what was taken back still comes down', () => {
   const { work, remote, tool, env, online } = project('publish', { 'library/index.json': '{"readings":[]}', 'library/bbbbbbbbbb.json': '{"id":"bbbbbbbbbb","date":"2026-12-24","player":null}', 'library/data/bbbbbbbbbb.json.gz': 'signals' });
   git(work, 'tag', '-a', 'reading-freeze', '-m', 'frozen');
