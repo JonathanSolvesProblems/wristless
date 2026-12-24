@@ -33,6 +33,26 @@ What this means for Wristless:
 - The skin-response proxy moves within about ±0.02 (unitless; the middle 96% of its samples ran from -0.019 to 0.017). Corrected 22 December: this line used to say ±0.01. Whether it carries anything is for the live readings to say.
 - Cost: about 2 credits.
 
+## 23 December 2026, the first full reading
+
+My own, on the same laptop and camera, SDK 3.5.0, the same ten metrics: 5 minutes 34 seconds from the button to the answer, 30 fps. What it named is in `summary.json` and in the README. This is what the SDK sent.
+
+| Channel | First sample (s after start) | Samples | The SDK was sure of |
+|---|---|---|---|
+| blink, talk | 9.1 | 9,283 | 100% |
+| pulse waveform | 11.2 | 9,492 | 93% |
+| skin-response proxy | 11.2 | 9,552 | 100% |
+| chest trace | 11.2 | 9,218 | 53% |
+| belly trace | 244.9 | 58 | 62% |
+| pulse rate | 22.2 | 341 | 96% |
+| breathing rate | 22.5 | 77 | 47% |
+
+- On 10 December I wrote that only a real reading would tell how much breathing the SDK is sure of. The first answer is about half. In the first pass it was sure of 49% of the chest trace, just under the line, so that pass counted without my breathing.
+- The belly trace never really came: 58 samples in five and a half minutes, against 9,218 from the chest. All the breathing in this reading is the chest's.
+- The pulse and the skin proxy started 11 s in, against 26 s in the camera check. This time I had the framing guide on the screen. It's one run each, so I can't say that was why.
+- It lost me once. The SDK asked me to hold still, the pulse waveform stopped for two seconds at 4:04, and the cards waited from 4:09 to 4:21. The card that was up, the Ten of Spades in the third pass, was set aside and came up again at the end.
+- Six of the AI notes the SDK writes on pulse and breathing came back during the reading. Wristless counted them and dropped them.
+
 ## Carried over from round 1 (Unskipped, November 2026)
 
 - The SDK's own validation kept reporting a readable face while the player glanced down at a phone. Wristless therefore reads head turn and tilt from the face mesh (`headPose` in `src/face.js`).

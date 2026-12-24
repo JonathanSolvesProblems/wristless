@@ -761,6 +761,14 @@ function drawGuide(ctx, W, H) {
 }
 
 let passOf = [], cueTimer = 0;
+// The line above the cards tells the player how far along they are. It changes with the first card of
+// a pass and stays the same for all six, so no card in a pass gets a different screen from the others.
+const PASS_LINE = { 2: 'Second pass. Same six cards, new order.', 3: "Last pass. Then it's my turn." };
+let line = '';
+function setLine(series) {
+  line = PASS_LINE[series] ?? 'Give nothing away. Stay still.';
+  if (!cueTimer) $('still').textContent = line; // a cue is up: it goes back to this line when it ends
+}
 function setProgress(of, done, series = passOf) {
   total = of;
   passOf = series;
@@ -841,6 +849,7 @@ function onEvent(ev) {
       break;
     case 'reading':
       setProgress(ev.of, ev.done ?? 0, ev.series);
+      setLine(ev.series?.[ev.done ?? 0]);
       $('slot').replaceChildren();
       $('hold').classList.add('hidden'); $('stage').classList.remove('hidden'); $('still').style.visibility = '';
       show('reading');
@@ -851,6 +860,7 @@ function onEvent(ev) {
       // no transition: the card appears at once, the same way every time
       $('slot').replaceChildren(cardEl(byId(ev.card), 'big'));
       if (ev.of && ev.of !== total) setProgress(ev.of, ev.i);
+      setLine(ev.series);
       $('progress').children[ev.i]?.classList.add('done');
       // report when the card actually reached the screen (two frames after insertion). The server
       // checks this time against its own clock, in case the computer's was corrected since it began
@@ -863,7 +873,7 @@ function onEvent(ev) {
       const still = $('still');
       still.textContent = 'Quiet now. I can see you talking.';
       clearTimeout(cueTimer);
-      cueTimer = setTimeout(() => { still.textContent = 'Give nothing away. Stay still.'; }, 3500);
+      cueTimer = setTimeout(() => { cueTimer = 0; still.textContent = line; }, 3500);
       break;
     }
     case 'answer': renderAnswer({ ...ev, truth: null }); break;

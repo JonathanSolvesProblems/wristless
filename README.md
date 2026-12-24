@@ -2,9 +2,15 @@
 
 **Think of a card. Wristless tries to find it from your breath and your heartbeat, through a webcam, without touching you.**
 
-![The answer screen: "Your card is the Queen of Hearts", the seconds around the moment that gave it away, and the question "Which card did you write?"](docs/rehearsal.webp)
+![A piece of paper with "Q" and a heart in red pen, beside the answer screen: "Your card is the Queen of Hearts", the seconds around the moment that gave it away, and "I was right"](docs/reading.webp)
 
-*The answer, from a rehearsal: this pulse and breathing are made up (`npm run rehearse`).*
+*The card I wrote on 23 December 2026, and what Wristless said after five and a half minutes of watching me. It was the first full reading anyone sat for. A guess gets it right 1 time in 6 (["Results"](#results)).*
+
+## Watch it
+
+[![The demo video: "My webcam named my card"](preview/video-demo.webp)](https://youtu.be/usmO6qNsTog)
+
+**[The demo](https://youtu.be/usmO6qNsTog)**, under two minutes, with that reading in it.
 
 J. Randall Brown, a mentalist famous in the 1870s, would take someone from the audience by the wrist, walk them around the room and find the things it had secretly chosen from the way they reacted. Wristless does it with no wrist: you pick one of six cards and write it down, the cards pass on screen three times, and the [Presage SmartSpectra SDK](https://smartspectra.presagetech.com/) (`@smartspectra/node-sdk`) reads your pulse waveform, chest and belly breathing, a skin-response estimate, blinks and expressions from the picture, on your own laptop. The card you react to is the one it names.
 
@@ -16,24 +22,22 @@ Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to
 
 ## What it looks like
 
-Every picture here is the real app, on made-up signals: a rehearsal, or a practice sheet from the library. The line at the top of each screen says which.
+Every picture here is the real app. The ones with my face, and the traces, cards and answer that go with them, are my reading of 23 December. The miss is a rehearsal and the library pictures are practice sheets: both are made-up signals, and the line at the top of the screen says so.
 
 | | |
 |---|---|
-| ![The first screen: the wordmark, "Think of a card", a fan of six cards and an 1878 engraving of a wrist laced into a pulse recorder](preview/01-start.webp) | ![The settle screen: Ludwig's 1847 recording drum with a pulse drawn on it, beside "Let me learn your normal first"](preview/02-settle.webp) |
+| ![The first screen: the wordmark, "Think of a card", a fan of six cards and an 1878 engraving of a wrist laced into a pulse recorder](preview/01-start.webp) | ![The settle screen: Ludwig's 1847 recording drum with my pulse drawn on it, beside my camera picture and "Let me learn your normal first"](preview/02-settle.webp) |
 | **Start.** Six cards. You pick one, write it down and tell nobody. | **Settle.** Your live pulse draws itself on an 1847 recording drum while Wristless learns your normal. |
-| ![The King of Diamonds alone on the screen, above it "Give nothing away. Stay still."](preview/03-card.webp) | ![The hold screen: "I lost sight of your face for a moment"](preview/04-hold.webp) |
-| **The cards.** One at a time, three passes, a new order each time. This is all the player sees. | **The hold.** When a signal stops, the cards wait and it says what it lost. |
+| ![The Queen of Hearts alone on the screen, above it "Give nothing away. Stay still."](preview/03-card.webp) | ![The hold screen: my camera picture in an oval, and "I lost your heartbeat for a moment. Sit back so I can see your face and the top of your chest."](preview/04-hold.webp) |
+| **The cards.** One at a time, three passes, a new order each time. This is all the player sees. Sitting through it felt long to me, so since then the line above the card says which pass you're on. | **The hold.** When a signal stops, the cards wait and it says what it lost. It happened to me once, in the last pass. |
 | ![The table's chart: breathing, pulse and skin response scrolling, each card marked where it came up](preview/05-watch.webp) | ![The answer: "Your card is the Queen of Hearts", and the moment the skin response rose](preview/06-answer.webp) |
 | **For the table.** On a second screen, the people watching get the trace the player can't see. | **The answer.** Your card, and the second you gave it away. |
-| ![The whole reading as three strips, one for each pass](preview/07-sheet.webp) | ![A miss: "I'm torn between two. I'll say the Ten of Spades", then "I missed" and what fooled it](preview/08-miss.webp) |
-| **The sheet.** The whole reading, one strip for each pass. | **A miss.** It says so, and shows what fooled it. |
-| ![A practice sheet writing itself, with six cards to call](preview/09-race.webp) | ![The end of the race: "You called it after 2 cards. I'd have needed 10, so you were quicker than I was."](preview/10-race-answer.webp) |
-| **The library.** A sheet writes itself again and you call the card. | **The race.** Then you see which of you needed fewer cards. |
-
-![Three phone screens: the library's first page, a practice sheet writing itself, and the answer](preview/11-phone.webp)
-
-The library works on a phone too, in light or dark.
+| ![The whole reading as three strips, one for each pass](preview/07-sheet.webp) | ![How it decided: the six cards in order, the Queen of Hearts at +0.38 and the King of Diamonds at +0.17, what each signal alone would have named, and what was not counted](preview/12-why.webp) |
+| **The sheet.** The whole reading, one strip for each pass. | **Why.** Its order of the six cards, what each signal would have said alone, and what it left out. |
+| ![A miss: "I'm torn between two. I'll say the Ten of Spades", then "I missed" and what fooled it](preview/08-miss.webp) | ![A practice sheet writing itself, with six cards to call](preview/09-race.webp) |
+| **A miss** (a rehearsal). It says so, and shows what fooled it. | **The library.** A sheet writes itself again and you call the card. |
+| ![The end of the race: "You called it after 2 cards. I'd have needed 10, so you were quicker than I was."](preview/10-race-answer.webp) | ![Three phone screens: the library's first page, a practice sheet writing itself, and the answer](preview/11-phone.webp) |
+| **The race.** Then you see which of you needed fewer cards. | **On a phone.** The library works there too, in light or dark. |
 
 ## Trying it
 
@@ -133,7 +137,11 @@ npm run e2e
 
 ## Results
 
-**There are none yet.** Nobody has sat for a full reading so far, me included, and [`results/summary.json`](results/summary.json) says zero. What exists is a 55 second live test of the SDK on me ([`results/sdk-notes.md`](results/sdk-notes.md)), nine strangers' heartbeats from PhysioNet that I chose the heart measure on ([`results/heart-measure.txt`](results/heart-measure.txt)), and simulated readings, which test the code and say nothing about people.
+**One reading, one card named.** I sat for it on 23 December 2026, after the scoring was frozen. I wrote the Queen of Hearts, and it named the Queen of Hearts and saved that before I told it my card. A guess does that 1 time in 6, so one reading can't say how often it's right.
+
+It was close, too. The Queen scored +0.38 and the King of Diamonds +0.17. My chest breathing and the skin response each pointed at the Queen on their own, my heart rate pointed at the King, and Lykken's own 1959 way of counting points, which `npm run results` works out beside mine, would have said the King as well. The SDK was sure of my breathing about half the time ([`results/sdk-notes.md`](results/sdk-notes.md)). More readings are what would settle it, and they all go in [`results/summary.json`](results/summary.json), whichever way they fall.
+
+Before that reading there were a 55 second live test of the SDK on me, nine strangers' heartbeats from PhysioNet that I chose the heart measure on ([`results/heart-measure.txt`](results/heart-measure.txt)), and simulated readings, which test the code and say nothing about people.
 
 `npm run results` scores every reading in `tmp/sessions` into `results/summary.json`: how often Wristless named the card live, before the player told it, against 1 in 6 by chance, plus what each signal alone would have named. It counts every reading whose player told their card, erased ones included, so a miss can't be erased out of it (planted controls, below, are totalled apart, by kind), and it says how many more ended with me naming a card and the player never telling theirs, and how many ended without my naming one (stopped early, or too many cards set aside). The scoring was frozen before the first live reading, at the git tag `reading-freeze`; what I changed before that, and why, is in [`results/controls.md`](results/controls.md). Readings taken after the tag was made are graded. If the scoring ever has to change, the tag is made again at that moment and every earlier reading counts as pilot, reported apart. The file is public, so it holds totals only: no line about any one reading. That list is written to `tmp/`, which is not in git.
 
@@ -155,7 +163,7 @@ The SDK's technical telemetry is off. All of this is from [Presage's SDK privacy
 
 **Sharing.** Wristless publishes a reading only if its player says yes after the reveal, once they have told their card, and only when the library is published. A shared reading carries every signal Wristless measured, as numbers over time (pulse waveform and heart rate, chest and belly breathing, the skin estimate, blinks, talking, expression scores, which way the head and eyes pointed and how open the eyes were, as a few numbers rather than the face mesh), the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. One number stays on the laptop: how many pixels apart the corners of their eyes were, which the score never uses. The reading is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. Taking it back or erasing it removes it at the next publish (see "The library"). A rehearsal can never be shared.
 
-The one thing I publish without that yes is the totals in `results/summary.json`: how many readings, how many I named. It has no line about any one reading and no signal from any of them.
+The one thing I publish without that yes is the totals in `results/summary.json`: how many readings, how many I named. It has no line about any one reading and no signal from any of them. My own first reading is in this README, the SDK notes and the video because I was the player and I put it there.
 
 The server listens on 127.0.0.1 only and answers only its own page: a request from another website, or one that is not JSON, is refused, so no other page can start the camera.
 
