@@ -2,7 +2,7 @@
 
 **Think of a card. Wristless tries to find it from your breath and your heartbeat, through a webcam, without touching you.**
 
-![A piece of paper with "Q" and a heart in red pen, beside the answer screen: "Your card is the Queen of Hearts", the seconds around the moment that gave it away, and "I was right"](docs/reading.webp)
+![A piece of paper with "Q" and a heart in red pen, beside "Your card is the Queen of Hearts", my camera picture with the outline of a head and shoulders drawn on it, and "I was right"](preview/cover.jpg)
 
 *The card I wrote on 23 December 2026, and what Wristless said after five and a half minutes of watching me. It was the first full reading anyone sat for. A guess gets it right 1 time in 6 (["Results"](#results)).*
 
