@@ -8,9 +8,12 @@
 
 ## Watch it
 
-[![The demo video: "My webcam named my card"](preview/video-demo.webp)](https://youtu.be/usmO6qNsTog)
+<p>
+<a href="https://youtu.be/usmO6qNsTog"><img src="preview/video-demo.webp" height="300" alt="The demo video: &quot;My webcam named my card&quot;"></a>
+<a href="https://youtube.com/shorts/_UJzwPWkDmE"><img src="preview/video-short.webp" height="300" alt="The Short: &quot;It named my card&quot;"></a>
+</p>
 
-**[The demo](https://youtu.be/usmO6qNsTog)**, under two minutes, with that reading in it.
+**[The demo](https://youtu.be/usmO6qNsTog)**, under two minutes, with that reading in it. **[The Short](https://youtube.com/shorts/_UJzwPWkDmE)** is 52 seconds.
 
 J. Randall Brown, a mentalist famous in the 1870s, would take someone from the audience by the wrist, walk them around the room and find the things it had secretly chosen from the way they reacted. Wristless does it with no wrist: you pick one of six cards and write it down, the cards pass on screen three times, and the [Presage SmartSpectra SDK](https://smartspectra.presagetech.com/) (`@smartspectra/node-sdk`) reads your pulse waveform, chest and belly breathing, a skin-response estimate, blinks and expressions from the picture, on your own laptop. The card you react to is the one it names.
 
@@ -141,7 +144,7 @@ npm run e2e
 
 It wasn't a blind test. I had told Claude Code, which I built this with, my card a minute before I sat down. It opened the app for me, and it typed the card in for me six minutes after the answer was saved. The program had no way to know: the code I sat for was pushed here before I told anyone ([`23587d1`](https://github.com/JonathanSolvesProblems/wristless/commit/23587d1)), and it refuses a card until its own answer is on disk (`recordTruth` in [`server.js`](server.js)). A reading where nobody else knows the card would be better proof.
 
-It was close, too. The Queen scored +0.38 and the King of Diamonds +0.17. The skin response picked the Queen clearly, my chest breathing had the two about level (+0.575 and +0.566), and my heart rate pointed at the King. Without the skin response it would have said the King, and Lykken's own 1959 way of counting points, which `npm run results` works out beside mine, would have said the King as well. The SDK was sure of my breathing about half the time ([`results/sdk-notes.md`](results/sdk-notes.md)). More readings are what would settle it, and they all go in [`results/summary.json`](results/summary.json), whichever way they fall.
+It was close, too. The Queen scored +0.38 and the King of Diamonds +0.17. The skin response picked the Queen clearly, my chest breathing had the two about level (+0.575 and +0.566), and my heart rate pointed at the King. Without the skin response it would have said the King, and Lykken's 1959 way of counting points (2 for the biggest reaction in a pass, 1 for the second), which `npm run results` works out over all my signals, says the King as well. On the skin response alone, which is what he measured, his points say the Queen. The SDK was sure of my breathing about half the time ([`results/sdk-notes.md`](results/sdk-notes.md)). More readings are what would settle it, and they all go in [`results/summary.json`](results/summary.json), whichever way they fall.
 
 Before that reading there were a 55 second live test of the SDK on me, nine strangers' heartbeats from PhysioNet that I chose the heart measure on ([`results/heart-measure.txt`](results/heart-measure.txt)), and simulated readings, which test the code and say nothing about people.
 
