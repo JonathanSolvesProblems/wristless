@@ -4,7 +4,7 @@
 
 ![A piece of paper with "Q" and a heart in red pen, beside "Your card is the Queen of Hearts", my camera picture with the outline of a head and shoulders drawn on it, and "I was right"](preview/cover.jpg)
 
-*The card I wrote on 23 December 2026, and what Wristless said after five and a half minutes of watching me. It was the first full reading anyone sat for. A guess gets it right 1 time in 6 (["Results"](#results)).*
+*The card I wrote on 23 December 2026, and what Wristless said after five and a half minutes of watching me. Its answer was saved six minutes before anyone gave it my card. It was the first full reading anyone sat for. A guess gets it right 1 time in 6 (["Results"](#results)).*
 
 ## Watch it
 
@@ -142,7 +142,7 @@ npm run e2e
 
 **One reading, one card named.** I sat for it on 23 December 2026, after the scoring was frozen. I wrote the Queen of Hearts, and it named the Queen of Hearts and saved that before it was given my card. A guess does that 1 time in 6, so one reading can't say how often it's right.
 
-It wasn't a blind test. I had told Claude Code, which I built this with, my card a minute before I sat down. It opened the app for me, and it typed the card in for me six minutes after the answer was saved. The program had no way to know: the code I sat for was pushed here before I told anyone ([`23587d1`](https://github.com/JonathanSolvesProblems/wristless/commit/23587d1)), and it refuses a card until its own answer is on disk (`recordTruth` in [`server.js`](server.js)). A reading where nobody else knows the card would be better proof.
+The program had no way to know my card. The code I sat for was pushed here 14 minutes before the reading started ([`23587d1`](https://github.com/JonathanSolvesProblems/wristless/commit/23587d1)), it refuses a card until its own answer is on disk (`recordTruth` in [`server.js`](server.js)), and mine went in 6 minutes and 24 seconds after the answer was saved. It still wasn't a blind test: I had told Claude Code, which I built this with, my card a minute before I sat down, and it opened the app and typed the card in for me. A reading where nobody else knows the card would be better proof.
 
 It was close, too. The Queen scored +0.38 and the King of Diamonds +0.17. The skin response was highest on the Queen in the first two passes but fourth of six in the last, my chest breathing had the two about level (+0.575 and +0.566), and my heart rate pointed at the King. Without the skin response it would have said the King, and Lykken's 1959 way of counting points (2 for the biggest reaction in a pass, 1 for the second), which `npm run results` works out over all my signals, says the King as well. On the skin response alone, which is what he measured, his points say the Queen. The SDK was sure of my breathing about half the time ([`results/sdk-notes.md`](results/sdk-notes.md)). More readings are what would settle it, and they all go in [`results/summary.json`](results/summary.json), whichever way they fall.
 
