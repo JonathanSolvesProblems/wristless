@@ -45,7 +45,7 @@ Every picture here is the real app. The ones with my face, and the traces, cards
 - **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A made-up player takes your seat: tell it which card you wrote, and its simulated pulse and breath give that card away. Wristless still has to find it from the signals. Every screen says it's a rehearsal. It never loads the SDK, so it also runs where Windows blocks the SDK's library.
 - **The real thing:** `npm start` with a Presage key and a webcam, below.
 - **For the people watching:** while a reading runs, http://127.0.0.1:4747/watch shows the player's breathing, pulse waveform and skin response live, every card marked and counted as it comes up. Put it on a second screen behind the laptop: the player sees only the cards. The table writes down its own call and the number of the card it made it on; when it's over, the chart says from which card on Wristless never changed its mind and, once the player has told, which card it was.
-- **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop the first time, before any reading, is in [`results/sdk-notes.md`](results/sdk-notes.md).
+- **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop, in a camera check on 10 December and in my first reading, is in [`results/sdk-notes.md`](results/sdk-notes.md).
 - **What leaves the laptop:** no picture, but the SDK does send Presage measurements such as your pulse rate and breathing rate while it runs, and they keep them. ["Privacy"](#privacy) has the whole list.
 - **Checking the numbers yourself:** `npm run check` scores every published reading again and compares it with what Wristless said live.
 
@@ -137,9 +137,11 @@ npm run e2e
 
 ## Results
 
-**One reading, one card named.** I sat for it on 23 December 2026, after the scoring was frozen. I wrote the Queen of Hearts, and it named the Queen of Hearts and saved that before I told it my card. A guess does that 1 time in 6, so one reading can't say how often it's right.
+**One reading, one card named.** I sat for it on 23 December 2026, after the scoring was frozen. I wrote the Queen of Hearts, and it named the Queen of Hearts and saved that before it was given my card. A guess does that 1 time in 6, so one reading can't say how often it's right.
 
-It was close, too. The Queen scored +0.38 and the King of Diamonds +0.17. My chest breathing and the skin response each pointed at the Queen on their own, my heart rate pointed at the King, and Lykken's own 1959 way of counting points, which `npm run results` works out beside mine, would have said the King as well. The SDK was sure of my breathing about half the time ([`results/sdk-notes.md`](results/sdk-notes.md)). More readings are what would settle it, and they all go in [`results/summary.json`](results/summary.json), whichever way they fall.
+It wasn't a blind test. I had told Claude Code, which I built this with, my card a minute before I sat down. It opened the app for me, and it typed the card in for me six minutes after the answer was saved. The program had no way to know: the code I sat for was pushed here before I told anyone ([`23587d1`](https://github.com/JonathanSolvesProblems/wristless/commit/23587d1)), and it refuses a card until its own answer is on disk (`recordTruth` in [`server.js`](server.js)). A reading where nobody else knows the card would be better proof.
+
+It was close, too. The Queen scored +0.38 and the King of Diamonds +0.17. The skin response picked the Queen clearly, my chest breathing had the two about level (+0.575 and +0.566), and my heart rate pointed at the King. Without the skin response it would have said the King, and Lykken's own 1959 way of counting points, which `npm run results` works out beside mine, would have said the King as well. The SDK was sure of my breathing about half the time ([`results/sdk-notes.md`](results/sdk-notes.md)). More readings are what would settle it, and they all go in [`results/summary.json`](results/summary.json), whichever way they fall.
 
 Before that reading there were a 55 second live test of the SDK on me, nine strangers' heartbeats from PhysioNet that I chose the heart measure on ([`results/heart-measure.txt`](results/heart-measure.txt)), and simulated readings, which test the code and say nothing about people.
 

@@ -65,8 +65,8 @@ Every quote and number Wristless's post, video and app use, with where it was re
 
 ## Measured by Wristless
 
-- `results/summary.json` (`npm run results`), totals only: every reading whose player told their card, scored by the answer Wristless saved live before it was told, graded readings (after tag `reading-freeze`) apart from the pilot, erased readings included; plus each signal alone and Lykken's points, rescored. Filled once there are live readings.
-- `results/library.json` (`npm run check`): the published readings scored again, and whether each matches what was said live.
+- `results/summary.json` (`npm run results`), totals only: every reading whose player told their card, scored by the answer Wristless saved live before it was told, graded readings (after tag `reading-freeze`) apart from the pilot, erased readings included; plus each signal alone and Lykken's points, rescored. One reading so far, 23 December 2026.
+- `results/library.json` (`npm run check`): the published readings scored again, and whether each matches what was said live. Written once a reading is shared; none is yet.
 - `results/sdk-notes.md`: the first live SDK run on this laptop, 10 December 2026 (pulse beats counted from the waveform follow the SDK's own rate, 60 to 78 bpm, 2.9 bpm apart at the median over the same 12 s windows and 6.0 at the most).
   - Also from that run: the SDK marked the breathing as sure for 1.5 s of the 55 (37.3 to 38.8 s), the belly trace stopped three times with no warning near, and after a warning about the chest the pulse needed about 13 s of clean picture to come back (the post says "about 15").
   - The clock: Windows' event log on this laptop has 21 corrections of 1.0 to 5.7 s in the 30 days to 23 December 2026, the largest during a simulated reading.
