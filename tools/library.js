@@ -102,6 +102,8 @@ function exportLibrary() {
   }
   writeIndex();
   console.log(`Library: ${added} added, ${removed} taken out, ${listLibrary().length} in all. npm run publish-library puts them on the page.`);
+  const unnamed = listLibrary().filter((pid) => !JSON.parse(fs.readFileSync(path.join(LIB, pid), 'utf8')).player).length;
+  if (unnamed) console.log(`${unnamed} of them ${unnamed === 1 ? 'has' : 'have'} no name, so the page says "A sitter". The player can tick their first name on the reveal.`);
 }
 
 const shownOf = (data) => data.presentations.map((p) => ({ ...p, shownAt: Number.isFinite(p.shownAt) ? p.shownAt : p.sentAt }));

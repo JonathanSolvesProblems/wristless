@@ -17,7 +17,7 @@ Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to
 - **The real thing:** `npm start` with a Presage key and a webcam, below.
 - **For the people watching:** while a reading runs, http://127.0.0.1:4747/watch shows the player's breathing, pulse waveform and skin response live, every card marked and counted as it comes up. Put it on a second screen behind the laptop: the player sees only the cards. The table writes down its own call and the number of the card it made it on; when it's over, the chart says from which card on Wristless never changed its mind and, once the player has told, which card it was.
 - **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop the first time, before any reading, is in [`results/sdk-notes.md`](results/sdk-notes.md).
-- **What leaves the laptop:** no picture, but the SDK does send Presage your pulse rate and breathing rate while it runs. ["Privacy"](#privacy) has the whole list.
+- **What leaves the laptop:** no picture, but the SDK does send Presage measurements such as your pulse rate and breathing rate while it runs, and they keep them. ["Privacy"](#privacy) has the whole list.
 - **Checking the numbers yourself:** `npm run check` scores every published reading again and compares it with what Wristless said live.
 
 ## How to run it
@@ -112,9 +112,9 @@ The planted controls, readings where the player breaks a rule on purpose (talks,
 
 **What the SDK sends.** All the measuring happens inside the SDK, on your laptop, and no video, image or face data is saved or sent. Wristless itself sends nothing. While a reading runs, though, the SDK sends Presage, in the United States:
 
-- the player's **pulse rate and breathing rate**: once when each has settled, then about once a minute. Presage passes them to an AI model (Anthropic's), which writes a short note on them. The SDK calls this [LLM Insights](https://presagetech.com/docs/smartspectra-sdk/llm-insights), does it in every session, and has no way to turn it off. Wristless never uses the note: it counts that one arrived and drops it. Presage keeps the numbers and the note for as long as the account behind your API key is open, so erasing a reading here doesn't reach them;
+- the player's **pulse rate and breathing rate**: once when each has settled, then about once a minute. Presage passes them to an AI model (Anthropic's), which writes a short note on them. The SDK calls this [LLM Insights](https://presagetech.com/docs/smartspectra-sdk/llm-insights), does it in every session, and has no way to turn it off. Wristless never uses the note: it counts that one arrived and drops it. The policy also names **heart rate variability**; Wristless never asks the SDK for that one, so I don't expect it to be sent, but I can't promise it. Presage keeps the numbers and the note for as long as the account behind your API key is open and deletes them within 60 days after it closes, so erasing a reading here doesn't reach them;
 - what it needs to check the key and fetch its models: the key, a scrambled id of the laptop, the SDK's version, the laptop's IP address;
-- usage records: when a session started and ended and how many measurements it made, not what they were.
+- usage records: when a session started and ended and how many measurements it made, not what they were. Presage keeps these, and its server logs, for up to a year, and its security records for up to seven.
 
 The SDK's technical telemetry is off. All of this is from [Presage's SDK privacy policy](https://presagetech.com/legal/privacy-policy), sections 3, 4, 7 and 10; I haven't inspected the traffic myself. The consent box says the part about pulse and breathing before the camera goes on. Questions about what Presage holds go to support@presagetech.com, questions about Wristless to this repository's issues.
 

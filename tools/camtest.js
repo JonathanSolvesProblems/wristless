@@ -28,7 +28,7 @@ console.log(`\nCamera "${cam.name}", ${seconds} s, metrics [${metrics.join(',')}
 
 // the game asks before the camera goes on, and so does this
 console.log("This turns your camera on and saves what it measures, every signal but no picture, in tmp/camtest-<time>.json.");
-console.log('Delete that file to erase it. The SDK sends your pulse rate and breathing rate to Presage (README, "Privacy"). For adults only.');
+console.log('Delete that file to erase it. The SDK sends measurements such as your pulse rate and breathing rate to Presage, who keep them and have an AI service write a note on them (README, "Privacy"). For adults only.');
 if (process.argv[4] !== 'yes') {
   if (!process.stdin.isTTY) { console.log('\nNobody is at the keyboard to agree. Add "yes" after the seconds: npm run camtest -- 0 50 yes'); process.exit(1); }
   const ask = createInterface({ input: process.stdin, output: process.stdout });

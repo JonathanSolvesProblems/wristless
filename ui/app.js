@@ -5,6 +5,9 @@ const $ = (id) => document.getElementById(id);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const SIGNAL_NAMES = { chestSuppression: 'Chest breathing', bellySuppression: 'Belly breathing', heartSlowing: 'Heart rate', skinRise: 'Skin response', blinkHold: 'Blinks', faceFlicker: 'Your face' };
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+// what a card you know does to each signal, in the reveal's words
+const LOOKED = [[['chestSuppression', 'bellySuppression'], 'breathing that goes quiet'], [['heartSlowing'], 'a heart that slows'], [['skinRise'], 'a skin response that rises'], [['blinkHold'], 'blinks held back'], [['faceFlicker'], 'a flicker in your face']];
 const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 
 let config = null;
@@ -521,7 +524,7 @@ function showErase(state, kept) {
     $('erase-ask').textContent = !readingGuess ? 'Erase your signals, your sheet and your name from this laptop? I keep only a note of when you sat.' : $('truth-ask').classList.contains('hidden')
       ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote. The results I publish are totals only, never your reading by itself.'
       : 'Erase your signals, your sheet and your name from this laptop? I keep a short record: when you sat, and my order of the six cards.';
-    if (!readingSim) $('erase-ask').textContent += ' Erasing can\'t reach the pulse and breathing rates Presage was sent.';
+    if (!readingSim) $('erase-ask').textContent += ' Erasing can\'t reach what Presage was sent, such as your pulse and breathing rates.';
     if (readingCopied) $('erase-ask').textContent += COPY_DOWN;
     $('erase-no').focus({ preventScroll: true });
   }
@@ -615,12 +618,16 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   const tell = sheet?.tell;
   shownTell = tell ?? null;
   shownSecond = second;
-  $('tell').textContent = c ? tellLine(tell, !!truth && truth !== guess) : 'Too many cards had to be set aside, so I had nothing to compare. The reasons are at the end of this page.';
+  shownUnseen = c ? config.cards.filter((x) => !(ranking ?? []).some((r) => r.card === x.id)) : [];
+  $('tell').textContent = c ? tellLine(tell, !!truth && truth !== guess && !shownUnseen.some((x) => x.id === truth)) : 'Too many cards had to be set aside, so I had nothing to compare. The reasons are at the end of this page.';
   $('moment').setAttribute('aria-label', tell ? third(`The seventeen seconds around that moment, enlarged from the sheet: your breathing, heart rate and skin response before and after the ${c.name} came up.`) : '');
   document.querySelector('#answer .evidence').classList.toggle('hidden', !sheetState);
   $('verdict').replaceChildren();
   // with no card named there is nothing to check, so I don't ask for theirs
   $('truth-ask').classList.toggle('hidden', !!truth || !c);
+  // only the signals that really counted: one Presage was never sure of names no card (bySignal)
+  const looked = LOOKED.filter(([ks]) => ks.some((k) => bySignal?.[k])).map(([, words]) => words);
+  $('how-named').textContent = third(`Each card passed three times. Within each pass I compared your reaction to every card with your reaction to the others: ${andList(looked)}. The card that stood out most across the passes is the one I named.`);
   for (const id of ['how-named', 'order-title', 'key-mine']) $(id).classList.toggle('hidden', !c);
   // The card goes in the record once and cannot be changed, so a tap only picks it: the
   // player says yes before it is sent. A slip here would put a wrong card in the results.
@@ -671,9 +678,12 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
 }
 
 // the moment I read; on a miss, that moment is what fooled me
-let shownTell = null, shownSecond = null;
+// shownUnseen: cards that were set aside in every pass, so I never compared them with the others
+let shownTell = null, shownSecond = null, shownUnseen = [];
 function tellLine(tell, missed) {
-  const close = shownSecond ? `The ${shownSecond.name} came almost level.` : '';
+  const left = config.cards.length - shownUnseen.length;
+  const close = [shownSecond && `The ${shownSecond.name} came almost level.`,
+    shownUnseen.length && `I never got a clean look at the ${andList(shownUnseen.map((x) => x.name))}, so I chose from the other ${WORDS[left] ?? left}.`].filter(Boolean).join(' ');
   if (!tell) return close;
   const said = `${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}`;
   return `${third(missed ? `What fooled me: at ${tell.clock}, ${said}` : `At ${tell.clock}, ${said}`)}${close ? ` ${close}` : ''}`;
@@ -690,7 +700,7 @@ function verdict(r, card, visitor = null) {
     s.textContent = `${who} wrote the ${byId(card).name}.`;
   } else {
     v.append('I missed');
-    s.textContent = `${who} wrote the ${byId(card).name}${r.rankOfTruth ? `, my ${ORD[r.rankOfTruth] ?? r.rankOfTruth} guess of six` : ''}.`;
+    s.textContent = `${who} wrote the ${byId(card).name}${r.rankOfTruth ? `, my ${ORD[r.rankOfTruth] ?? r.rankOfTruth} guess of six` : ", the card I couldn't compare. Why is at the end of this page"}.`;
     const where = document.createElement('span'); where.className = 'on-sheet'; where.textContent = ' Its moments are underlined on the sheet.';
     s.append(where);
   }
@@ -703,7 +713,7 @@ async function tellTruth(card) {
     const r = await post('/api/truth', { id: readingId, card });
     $('truth-ask').classList.add('hidden');
     verdict(r, card);
-    if (!r.hit) $('tell').textContent = tellLine(shownTell, true);
+    if (!r.hit) $('tell').textContent = tellLine(shownTell, !!r.rankOfTruth);
     showShare('ask');
     if (sheetState) { sheetState.truth = card; paintSheet({ animate: false }); }
   } catch (e) { $('verdict').textContent = e.message; }

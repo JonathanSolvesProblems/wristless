@@ -216,7 +216,7 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
           const p = last('pulse'), b = last('brate'), e = last('eda');
           // a short tail of the pulse waveform and chest trace for the settle screen, and of the
           // skin response for the watchers' chart, which joins the tails into one record
-          const tail = (ch, ms) => s.samples.filter((x) => x.ch === ch && x.t > now - ms).map((x) => [x.t, x.v]);
+          const tail = (ch, ms) => s.samples.filter((x) => x.ch === ch && x.t > now - ms).map((x) => (x.stable === false ? [x.t, x.v, 0] : [x.t, x.v])); // 0: Presage was not sure of this one
           send({ type: 'live', fps, pulse: p && { v: p.v, conf: p.conf, stable: p.stable }, breath: b && { v: b.v, conf: b.conf }, sure: breathSure(s, now), eda: !!e, counts, ap: tail('ap', 6000), chest: tail('chest', 12000), skin: tail('eda', 6000), t: now - s.startedAt, now });
         }
       },

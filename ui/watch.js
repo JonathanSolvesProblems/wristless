@@ -38,6 +38,7 @@ let count = 0;       // the cards that count so far, the warm-up left out: what 
 let holding = false;
 let ending = {};     // the reading on the chart, once it is over: { id, needed, guess, card }
 let sayTimer = 0;
+let breathCounts = true; // false while Presage is mostly not sure of the breathing: it may not count then, so the table is told
 const range = { chest: null, ap: null, skin: null };
 let frame = 0;
 // the record's colours, read once and again only when the theme changes
@@ -66,6 +67,17 @@ function reset() {
   marks = []; holds = []; frozenAt = null; lastSeries = null; holding = false; count = 0;
   $('watch-card').replaceChildren();
   $('watch-rate').textContent = '';
+  breathCounts = true; sayBreath();
+}
+
+// Presage's own mark, over the last 20 s of the record. While it learns their normal it is never sure, so only the cards count.
+function sayBreath() {
+  if (state === 'reading') {
+    const last = tr.chest.filter((p) => p[0] > clock() - 20000);
+    if (last.length) breathCounts = last.filter((p) => p[2] !== 0).length >= last.length / 2;
+  }
+  $('watch-title').textContent = breathCounts ? 'Watch their breath' : 'Watch their pulse and skin';
+  $('key-unsure').classList.toggle('hidden', !Object.values(tr).some((a) => a.some((p) => p[2] === 0)));
 }
 
 // The chart runs on the reading's clock, which every 'live' line tells me. It is counted here on
@@ -93,7 +105,7 @@ function onEvent(ev) {
     case 'live':
       if (state === 'idle') { state = 'settle'; say(SAY.settle); }
       keepTime(ev.now);
-      take('chest', ev.chest); take('ap', ev.ap); take('skin', ev.skin);
+      take('chest', ev.chest); take('ap', ev.ap); take('skin', ev.skin); sayBreath();
       $('watch-rate').textContent = ev.pulse && ev.pulse.conf >= 50 ? `${Math.round(ev.pulse.v)} beats a minute` : '';
       break;
     case 'reading': {
@@ -154,12 +166,16 @@ function lane(g, key, pts, x0, t0, t1, top, bot, style) {
   const xOf = (t) => x0 + (t - t0) * PX_PER_S / 1000;
   g.save();
   style(g);
-  g.beginPath();
-  let pen = false, prev = null;
-  for (const [t, v] of vis) {
-    const y = bot - Math.min(1, Math.max(0, (v - r.lo) / span)) * (bot - top);
-    if (pen && t - prev < 1500) g.lineTo(xOf(t), y); else g.moveTo(xOf(t), y);
-    pen = true; prev = t;
+  // what Presage was not sure of is thin and pale, as on the sheet
+  const w = g.lineWidth, strong = g.strokeStyle;
+  const ink = (pale) => { g.strokeStyle = pale ? pal.soft : strong; g.lineWidth = pale ? w * 0.6 : w; g.beginPath(); };
+  let prev = null, pale = vis[0][2] === 0;
+  ink(pale);
+  for (const [t, v, sure] of vis) {
+    const x = xOf(t), y = bot - Math.min(1, Math.max(0, (v - r.lo) / span)) * (bot - top);
+    if (prev != null && t - prev < 1500) g.lineTo(x, y); else g.moveTo(x, y);
+    if ((sure === 0) !== pale) { g.stroke(); pale = !pale; ink(pale); g.moveTo(x, y); }
+    prev = t;
   }
   g.stroke();
   g.restore();

@@ -473,6 +473,15 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
 .watch-patter div { display: grid; gap: 14px; align-content: start; }
 
 /* ---------- narrow ---------- */
+/* a laptop's low window: the race fits in it whole, its line and buttons too */
+@media (min-width: 861px) and (max-height: 790px) {
+  .guess-say { max-width: 78ch; }
+  .guess-head .lede { font-size: 1.05rem; }
+  .race-card { width: 70px; }
+  .race-card .card.small { --w: 70px; }
+  .guess-table { margin-top: 14px; }
+}
+
 @media (max-width: 860px) {
   main { padding: 22px 0 18px; }
   .screen { padding: 0 18px; }
