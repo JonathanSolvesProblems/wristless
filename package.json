@@ -1,7 +1,7 @@
 {
   "name": "wristless",
   "version": "0.1.0",
-  "description": "Think of a card. A webcam mentalist that finds it from your breath and heartbeat, read by Presage SmartSpectra on your own laptop.",
+  "description": "Think of a card. A webcam mentalist that tries to find it from your breath and heartbeat, read by Presage SmartSpectra on your own laptop.",
   "type": "module",
   "license": "MIT",
   "private": true,
