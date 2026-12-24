@@ -7,7 +7,7 @@ name: Library page
 on:
   push:
     branches: [main]
-    paths: ['ui/**', 'src/**', 'tools/build-site.js', 'tools/library.js', '.github/workflows/pages.yml']
+    paths: ['ui/**', 'src/**', 'tools/build-site.js', 'tools/library.js', 'tools/practice.js', '.github/workflows/pages.yml']
   workflow_dispatch: # npm run publish-library starts this after pushing the library branch
 
 permissions:
