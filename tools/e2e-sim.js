@@ -130,6 +130,8 @@ try {
   const id = start.body.id;
   const busy = await request('POST', '/api/start', { consent: true });
   check('a second reading is refused while one runs', busy.status === 400, busy.body.error);
+  const early = await request('POST', '/api/truth', { id, card: TRUTH });
+  check('the card is refused while the reading runs', early.status === 400, early.body.error);
 
   await Promise.race([gotAnswer, new Promise((_, rej) => setTimeout(() => rej(new Error('no answer within 12 minutes')), 12 * 60000))]);
   log(`answer: ${answer.guess} (margin ${answer.margin?.toFixed?.(3)}), ranking ${answer.ranking.map((r) => r.card).join(' ')}`);
