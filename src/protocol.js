@@ -61,4 +61,17 @@ export function makeSchedule({ cards = CARDS, series = TIMING.series, seed = Dat
   return out;
 }
 
+/**
+ * A lost card is shown once more at the end of its pass; if it was the pass's last card, next.
+ * queue is changed in place, k is the next card to come up. If the pass after it would open with
+ * the same card, its first two change places, so that no card opens a pass right after itself.
+ */
+export function showAgain(queue, k, p) {
+  let at = k;
+  for (let j = queue.length - 1; j >= k; j--) if (queue[j].series === p.series) { at = j + 1; break; }
+  queue.splice(at, 0, { card: p.card, series: p.series, buffer: false, retry: true });
+  const [a, b] = [queue[at + 1], queue[at + 2]];
+  if (a?.card === p.card && b && b.series === a.series) { queue[at + 1] = b; queue[at + 2] = a; }
+}
+
 export function cardById(id) { return id === BUFFER.id ? BUFFER : CARDS.find((c) => c.id === id); }

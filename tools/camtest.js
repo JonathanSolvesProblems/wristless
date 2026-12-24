@@ -4,8 +4,10 @@
 //
 //   npm run camtest                 list cameras, then 50 s on camera 0
 //   npm run camtest -- 1 60         camera 1, 60 seconds
+//   npm run camtest -- 0 50 yes     the same, without waiting for Enter
 //   METRICS=pulse npm run camtest   only PULSE_RATE + ARTERIAL_PRESSURE_TRACE (fallback test)
 import fs from 'node:fs';
+import { createInterface } from 'node:readline';
 import { MetricType } from '@smartspectra/node-sdk';
 import { startSensing, listCameras, sdkVersion, READING_METRICS } from '../src/sense.js';
 
@@ -23,6 +25,16 @@ const metrics = process.env.METRICS === 'pulse'
   ? [MetricType.PULSE_RATE, MetricType.ARTERIAL_PRESSURE_TRACE]
   : READING_METRICS;
 console.log(`\nCamera "${cam.name}", ${seconds} s, metrics [${metrics.join(',')}]. Sit back so the camera sees your face and the top of your chest.\n`);
+
+// the game asks before the camera goes on, and so does this
+console.log("This turns your camera on and saves what it measures, every signal but no picture, in tmp/camtest-<time>.json.");
+console.log('Delete that file to erase it. The SDK sends your pulse rate and breathing rate to Presage (README, "Privacy"). For adults only.');
+if (process.argv[4] !== 'yes') {
+  if (!process.stdin.isTTY) { console.log('\nNobody is at the keyboard to agree. Add "yes" after the seconds: npm run camtest -- 0 50 yes'); process.exit(1); }
+  const ask = createInterface({ input: process.stdin, output: process.stdout });
+  await new Promise((go) => ask.question('\nPress Enter if that is all right, or Ctrl+C to stop. ', go));
+  ask.close();
+}
 
 const t0 = Date.now();
 const samples = [], validation = [], errors = [], packets = [];

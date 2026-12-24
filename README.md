@@ -2,7 +2,7 @@
 
 **Think of a card. Wristless finds it from your breath and your heartbeat, through a webcam, without touching you.**
 
-J. Randall Brown, a mentalist famous in the 1870s, would take someone from the audience by the wrist, walk them around the room and find the things it had secretly chosen from the way they reacted. Wristless does it with no wrist: you pick one of six cards and write it down, the cards pass on screen three times, and the [Presage SmartSpectra SDK](https://smartspectra.presagetech.com/) reads your pulse waveform, chest and belly breathing, a skin-response estimate, blinks and expressions on your own laptop. The card you react to is the one it names.
+J. Randall Brown, a mentalist famous in the 1870s, would take someone from the audience by the wrist, walk them around the room and find the things it had secretly chosen from the way they reacted. Wristless does it with no wrist: you pick one of six cards and write it down, the cards pass on screen three times, and the [Presage SmartSpectra SDK](https://smartspectra.presagetech.com/) reads your pulse waveform, chest and belly breathing, a skin-response estimate, blinks and expressions from the picture, on your own laptop. The card you react to is the one it names.
 
 The method is the Concealed Information Test from psychophysiology: one item you know among items you don't, repeated in a fresh random order, scored by comparing reactions within each pass.
 
@@ -17,6 +17,7 @@ Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to
 - **The real thing:** `npm start` with a Presage key and a webcam, below.
 - **For the people watching:** while a reading runs, http://127.0.0.1:4747/watch shows the player's breathing, pulse waveform and skin response live, every card marked and counted as it comes up. Put it on a second screen behind the laptop: the player sees only the cards. The table writes down its own call and the number of the card it made it on; when it's over, the chart says from which card on Wristless never changed its mind and, once the player has told, which card it was.
 - **Where the SDK is used:** every SmartSpectra call is in [`src/sense.js`](src/sense.js). What the SDK sent on this laptop the first time, before any reading, is in [`results/sdk-notes.md`](results/sdk-notes.md).
+- **What leaves the laptop:** no picture, but the SDK does send Presage your pulse rate and breathing rate while it runs. ["Privacy"](#privacy) has the whole list.
 - **Checking the numbers yourself:** `npm run check` scores every published reading again and compares it with what Wristless said live.
 
 ## How to run it
@@ -43,11 +44,11 @@ Then:
 npm start
 ```
 
-Your browser opens at http://127.0.0.1:4747/. Pick a card, write it down, tick the consent box and press the button. A reading takes about five minutes. Each 30 seconds of live measurement uses one Presage credit, so a reading uses about 11.
+Your browser opens at http://127.0.0.1:4747/. Pick a card, write it down, tick the consent box (Wristless is for adults: Presage's terms don't allow the SDK on anyone under 18) and press the button. A reading takes about five minutes. Each 30 seconds of live measurement uses one Presage credit, so a reading uses about 11.
 
 If people are watching, open http://127.0.0.1:4747/watch on a second screen plugged into the same laptop (the server only answers on the laptop itself) and turn that screen away from the player. It is the examiner's chart: their breathing, pulse waveform and skin response scrolling at one speed, each card marked where it came up, which card it is and which pass. A few seconds after the answer it also says how many cards Wristless needed (worked out as in "The library", below), so the people at the table can compare that with the call they wrote down. Once the player has told their card, the chart says which it was.
 
-Check the camera and see which signals arrive, without the game:
+Check the camera and see which signals arrive, without the game. It says what it records and waits for you to press Enter before the camera goes on:
 
 ```bash
 npm run camtest
@@ -109,11 +110,19 @@ The planted controls, readings where the player breaks a rule on purpose (talks,
 
 ## Privacy
 
-The SDK runs on your laptop with telemetry off and contacts Presage only to check the key and count usage. No video or image is saved or sent. Each reading saves its derived numbers on your laptop until the player erases it: the signal values over time, the cards shown and when, the SDK's status messages and frame rate, what the screen said and when, the camera's name, the first name if one was typed, the answer, and the card the player wrote. The SDK also keeps a key file of its own for this laptop (on Windows in `%LOCALAPPDATA%\Presage`); Wristless neither reads nor removes it. The first screen lists every reading still kept there, each with its own erase. If the page is closed during a reading, the camera goes off within half a minute. "On your laptop" holds only if the project folder does: in one that OneDrive, iCloud or Dropbox copies, the readings are copied with it, and Wristless says so in the terminal when it starts.
+**What the SDK sends.** All the measuring happens inside the SDK, on your laptop, and no video, image or face data is saved or sent. Wristless itself sends nothing. While a reading runs, though, the SDK sends Presage, in the United States:
 
-"Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. A short record stays: when the reading started, Wristless's order of the six cards, the card the player wrote, and when each of those was saved. A planted control ("Results") keeps its label too, so erasing one doesn't turn it into a miss. If the reading was ever shared, the random id it had in the library stays too, so the next publish can take it out. Nothing about the player's body, and an erased miss still counts as a miss in the totals.
+- the player's **pulse rate and breathing rate**: once when each has settled, then about once a minute. Presage passes them to an AI model (Anthropic's), which writes a short note on them. The SDK calls this [LLM Insights](https://presagetech.com/docs/smartspectra-sdk/llm-insights), does it in every session, and has no way to turn it off. Wristless never uses the note: it counts that one arrived and drops it. Presage keeps the numbers and the note for as long as the account behind your API key is open, so erasing a reading here doesn't reach them;
+- what it needs to check the key and fetch its models: the key, a scrambled id of the laptop, the SDK's version, the laptop's IP address;
+- usage records: when a session started and ended and how many measurements it made, not what they were.
 
-A reading leaves the laptop only if its player says yes after the reveal, once they have told their card, and only when the library is published. A shared reading carries every signal Wristless measured, as numbers over time (pulse waveform and heart rate, chest and belly breathing, the skin estimate, blinks, talking, expression scores, which way the head and eyes pointed and how open the eyes were, as a few numbers rather than the face mesh), the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. One number stays on the laptop: how many pixels apart the corners of their eyes were, which the score never uses. The reading is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. Taking it back or erasing it removes it at the next publish (see "The library"). A rehearsal can never be shared.
+The SDK's technical telemetry is off. All of this is from [Presage's SDK privacy policy](https://presagetech.com/legal/privacy-policy), sections 3, 4, 7 and 10; I haven't inspected the traffic myself. The consent box says the part about pulse and breathing before the camera goes on. Questions about what Presage holds go to support@presagetech.com, questions about Wristless to this repository's issues.
+
+**What stays on your laptop.** Each reading saves its derived numbers there until the player erases it: the signal values over time, the cards shown and when, the SDK's status messages and frame rate, how many of its notes arrived, what the screen said and when, the camera's name, the first name if one was typed, the answer, and the card the player wrote. The SDK also keeps a key file of its own for this laptop (on Windows in `%LOCALAPPDATA%\Presage`); Wristless neither reads nor removes it. The first screen lists every reading still kept there, each with its own erase. If the page is closed during a reading, the camera goes off within half a minute. "On your laptop" holds only if the project folder does: in one that OneDrive, iCloud or Dropbox copies, the readings are copied with it, and Wristless says so in the terminal when it starts. The camera check (`npm run camtest`) is not a reading: it saves every signal it measured in `tmp/camtest-<time>.json`, and deleting that file erases it.
+
+**Erasing.** "Erase this reading", on the reveal and after a stopped reading, removes the signals, the sheet, the name and any film of the reading. A short record stays: when the reading started, Wristless's order of the six cards, the card the player wrote, and when each of those was saved. A planted control ("Results") keeps its label too, so erasing one doesn't turn it into a miss. If the reading was ever shared, the random id it had in the library stays too, so the next publish can take it out. Nothing about the player's body, and an erased miss still counts as a miss in the totals.
+
+**Sharing.** Wristless publishes a reading only if its player says yes after the reveal, once they have told their card, and only when the library is published. A shared reading carries every signal Wristless measured, as numbers over time (pulse waveform and heart rate, chest and belly breathing, the skin estimate, blinks, talking, expression scores, which way the head and eyes pointed and how open the eyes were, as a few numbers rather than the face mesh), the card times, the answer and the card they wrote; their first name only if they tick that too; the date but not the time of day. One number stays on the laptop: how many pixels apart the corners of their eyes were, which the score never uses. The reading is filed under a random id drawn when they first share it, not under the reading's own id, which is the time it started. Taking it back or erasing it removes it at the next publish (see "The library"). A rehearsal can never be shared.
 
 The one thing I publish without that yes is the totals in `results/summary.json`: how many readings, how many I named. It has no line about any one reading and no signal from any of them.
 
@@ -128,7 +137,11 @@ Every quote and number in the app, the post and the video, with where it was rea
 - The Concealed Information Test, 1959: Lykken, *Journal of Applied Psychology*, 43(6), 1959, [doi:10.1037/h0046060](https://doi.org/10.1037/h0046060).
 - It detects recognition, not lies: Meijer et al., "Memory detection with the Concealed Information Test", [*Psychophysiology*, 2014](https://pubmed.ncbi.nlm.nih.gov/24916920/).
 - Ten SmartSpectra metric types in one reading: `READING_METRICS` in [`src/sense.js`](src/sense.js).
-- The SDK computes on the laptop: Presage's [SmartSpectra repository](https://github.com/Presage-Security/SmartSpectra/blob/main/.agents/skills/using-smartspectra/SKILL.md), "All metric computation happens on-device, inside the SDK".
+- The SDK measures on the laptop: Presage's [SDK privacy policy](https://presagetech.com/legal/privacy-policy), section 3, "Camera images and video are processed on the End User's device and are not sent to Presage." What it does send is under "Privacy".
+
+## Terms
+
+These are my terms for Wristless, not Presage's. It is a game for adults. What it says about someone is entertainment: don't use it to diagnose or treat anything, to judge whether a person is telling the truth, or to decide anything about them. It comes as it is, with no warranty from me or, for the SDK inside it, from Presage, and neither of us is liable for what comes of using it, as far as the law allows. The SDK is Presage's: you may not reverse engineer it.
 
 ## License
 

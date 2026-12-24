@@ -102,12 +102,13 @@ export function downscaleRGB(buf, width, height, stride, pixelFormat, w = 192) {
 /**
  * Start a live session on one camera. Returns a handle with stop() and preview(on).
  * Callbacks: onSamples(samples[]), onValidation({t, code, hint}), onStatus(status),
- * onError({code, message, retryable}), onFps(fps), onPacket(rawDecoded) for debugging,
+ * onError({code, message, retryable}), onInsight() each time Presage's AI note on the vitals comes back,
+ * onFps(fps), onPacket(rawDecoded) for debugging,
  * onFrame({w, h, rgb}) about 6 times a second while the preview is on.
  * Samples newer than the last one seen on the same channel are passed on, so a trace
  * re-sent as a rolling window is not counted twice.
  */
-export function startSensing({ apiKey, cameraId, metrics = READING_METRICS, onSamples, onValidation, onStatus, onError, onFps, onPacket, onFrame, logLevel }) {
+export function startSensing({ apiKey, cameraId, metrics = READING_METRICS, onSamples, onValidation, onStatus, onError, onInsight, onFps, onPacket, onFrame, logLevel }) {
   const sdk = new SmartSpectraSDK({
     apiKey,
     requestedMetrics: metrics,
@@ -119,6 +120,9 @@ export function startSensing({ apiKey, cameraId, metrics = READING_METRICS, onSa
   sdk.on('processingStatus', (s) => onStatus?.(s));
   sdk.on('validationStatus', (code, ts, hint) => onValidation?.({ t: tsMs(ts), code, hint }));
   sdk.on('error', (code, message, retryable) => onError?.({ code, message, retryable }));
+  // the SDK sends the pulse and breathing rates for these by itself, and that can't be turned off
+  // (README, "Privacy"). I only count that they came.
+  sdk.on('insight', () => onInsight?.());
   sdk.on('frameSentThrough', () => { frames++; });
   sdk.on('metrics', (buf) => {
     const m = decodeMetrics(buf);

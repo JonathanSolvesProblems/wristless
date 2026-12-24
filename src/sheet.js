@@ -115,6 +115,7 @@ export function buildSheet({ samples, presentations, rows, guess, weights = WEIG
       series,
       start: t0 - start,
       dur: t1 - t0,
+      ...(rows.find((r) => r.series === series)?.unsure ? { unsure: rows.find((r) => r.series === series).unsure } : {}), // the signals Presage was not sure of, left out of this pass
       breath: binned(by[breathCh], t0, t1),
       skin: binned(by.eda, t0, t1),
       blinks: by.blink.filter((s, k, a) => s.on && s.t >= t0 && s.t < t1 && !(a[k - 1]?.on)).map((s) => Math.round((s.t - t0) / 10) * 10),

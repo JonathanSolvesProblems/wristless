@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { beats, lineLength, eyesDownMs, faceSeen, hzNow, channels, presentationFeatures } from '../src/features.js';
 import { eyeOpen } from '../src/face.js';
 import { read } from '../src/reader.js';
-import { CARDS } from '../src/protocol.js';
+import { CARDS, makeSchedule, showAgain } from '../src/protocol.js';
 import { synth } from '../tools/synth.js';
 import { buildSheet } from '../src/sheet.js';
 
@@ -144,4 +144,42 @@ test('the sentence under the reveal says no more than the numbers do', () => {
     assert.doesNotMatch(tell.sentence, /than for the other cards/, 'which would claim all of them');
   }
   assert.ok(said.any > 0 && said.most > 0, JSON.stringify(said));
+});
+
+test('a signal Presage is not sure of counts in no pass where that is most of the time', () => {
+  const s = synth({ truth: 'QH', seed: 3, irregular: true }), cards = CARDS.map((c) => c.id);
+  const windows = (series) => s.presentations.filter((p) => p.series === series).map((p) => [p.shownAt + 1000, p.shownAt + 13000]);
+  const unsure = (spans, chs = ['chest', 'belly']) => read({ ...s, cards, samples: s.samples.map((x) => (chs.includes(x.ch) && spans.some(([a, b]) => x.t >= a && x.t <= b) ? { ...x, stable: false } : x)) });
+  const breath = (r, series) => r.rows.filter((x) => x.series === series).map((x) => x.values.chestSuppression);
+
+  const pass2 = unsure(windows(2));
+  assert.ok(breath(pass2, 2).every((v) => v === null), 'left out of the pass it was unsure in');
+  assert.ok(breath(pass2, 1).every(Number.isFinite) && breath(pass2, 3).every(Number.isFinite), 'and of no other');
+  assert.ok(pass2.rows.filter((x) => x.series === 2).every((x) => x.valid && x.values.skinRise != null), 'the card still counts, on the other signals');
+  assert.deepEqual(buildSheet({ ...s, rows: pass2.rows, guess: pass2.guess }).passes.map((p) => p.unsure ?? null), [null, ['chest', 'belly'], null], 'and the sheet knows');
+
+  // a held breath can cost the mark for a card or two: that alone takes nothing out
+  assert.deepEqual(unsure(windows(2).slice(0, 2)).rows.map((x) => x.values), read({ ...s, cards }).rows.map((x) => x.values));
+
+  const never = unsure([[-Infinity, Infinity]]);
+  assert.equal(never.perFeature.chestSuppression.QH, null);
+  assert.equal(never.bySignal.chestSuppression, null, 'it names no card by a signal it left out');
+  assert.ok(never.guess, 'the reading goes on without it');
+});
+
+test('a lost card shown again never opens the next pass right after itself', () => {
+  let beside = 0, lost = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const queue = makeSchedule({ seed }), before = queue.map((q) => q.card);
+    const k = 1 + (seed % 12); // a card of pass 1 or 2
+    const p = queue[k];
+    showAgain(queue, k + 1, p); lost++;
+    const at = queue.findIndex((q) => q.retry);
+    assert.equal(queue[at].card, p.card); assert.equal(queue[at].series, p.series);
+    assert.equal(queue[at - 1].series, p.series); assert.equal(queue[at + 1].series, p.series + 1, 'at the end of its own pass');
+    if (queue[at + 1].card === p.card) beside++;
+    for (const s of [1, 2, 3]) assert.equal(new Set(queue.filter((q) => q.series === s).map((q) => q.card)).size, 6, 'every pass still has its six cards');
+    assert.equal(queue.length, before.length + 1);
+  }
+  assert.equal(beside, 0, `${beside} of ${lost}`);
 });

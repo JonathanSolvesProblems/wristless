@@ -68,7 +68,15 @@ export function holdWords({ arrival, trouble, said, heard, noPulse }, now, hasPa
 // Before the first card: the pulse needs an unbroken stretch of face and chest to begin, and
 // nothing on the screen says so while the SDK has no complaint.
 export const PULSE_LATE_MS = 45000;
-export const settleHint = ({ arrival, startedAt }, now) => (now - startedAt >= PULSE_LATE_MS && lostHeart(arrival, now) ? 'I need your face and the top of your chest in view for about fifteen seconds without a break before I can find your pulse. A little more light helps too.' : '');
+export const settleHint = (s, now) => {
+  const since = now - s.startedAt;
+  if (since >= PULSE_LATE_MS && lostHeart(s.arrival, now)) return 'I need your face and the top of your chest in view for about fifteen seconds without a break before I can find your pulse. A little more light helps too.';
+  if (since >= UNSURE_LATE_MS && !lostBreath(s.arrival, now) && !breathSure(s, now)) return "I can see your chest move, but I'm not sure yet that it's your breathing. Keep still and breathe as you usually do.";
+  return '';
+};
+// Presage marks every breathing sample with whether it is sure of it. Settling waits for that too.
+export const UNSURE_LATE_MS = 30000;
+export const breathSure = ({ sureAt }, now) => sureAt != null && now - sureAt < GONE_MS;
 
 // SDK errors that end a reading, in words the player can act on. The others are shown and the
 // reading goes on: if the traces stop, the cards wait for them anyway. Whatever the code, the

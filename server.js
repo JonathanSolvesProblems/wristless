@@ -1,15 +1,16 @@
 // Wristless local server: runs one reading at a time on this laptop.
 //
 // The SDK opens the webcam in this process; the page in your browser only shows the
-// cards and the result. Nothing is sent anywhere except the SDK's own key check.
-// A reading is saved to readings/ (derived signals only, no video) with Wristless's
+// cards and the result. This program sends nothing anywhere. The SDK does, to Presage: the README's
+// "Privacy" says what.
+// A reading is saved to tmp/sessions (derived signals only, no video) with Wristless's
 // answer written BEFORE the player is asked which card they wrote down.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { exec, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { CARDS, BUFFER, TIMING, makeSchedule } from './src/protocol.js';
+import { CARDS, BUFFER, TIMING, makeSchedule, showAgain } from './src/protocol.js';
 import { read } from './src/reader.js';
 import { faceSeen, hzNow } from './src/features.js';
 import { asItWent, settledAfter } from './src/running.js';
@@ -18,7 +19,7 @@ import { startSimulated, parseDrops, parseFail, parseClock } from './src/simulat
 import { publicView, newLibraryId } from './src/public.js';
 import { eraseReading } from './src/erase.js';
 import { SHOWN_LATE_MS, clock, setClock, shownTime, clocksApart } from './src/clock.js';
-import { SDK_DEAD, PULSE_WAIT_MS, note, standing, healthy, ready, onlyPulse, holdWords, settleHint, endsReading, sdkStopped, cannotStart } from './src/status.js';
+import { SDK_DEAD, PULSE_WAIT_MS, note, standing, healthy, ready, onlyPulse, holdWords, settleHint, breathSure, endsReading, sdkStopped, cannotStart } from './src/status.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
@@ -27,7 +28,8 @@ const PORT = Number(process.env.PORT ?? 4747);
 // tmp/sim-sessions and marked `simulated`.
 // SIM_TRUTH picks the card the simulated player "wrote" (random if unset), SIM_SEED the
 // stream, SIM_DROP signal losses in seconds after start ("120-140,300-310"), SIM_WARN warnings
-// about the chest, which cost only the pulse (same form), SIM_FAIL an SDK error code and when it comes ("4@20": out of credits after 20 s; "4@card19": on the 19th card),
+// about the chest, which cost only the pulse (same form), SIM_UNSURE breathing it marks as not sure
+// (same form), SIM_FAIL an SDK error code and when it comes ("4@20": out of credits after 20 s; "4@card19": on the 19th card),
 // SIM_CLOCK a correction of this computer's clock ("200:5700": 200 s in, 5.7 s forward), SIM_APART
 // a jump of the sensor's own times (same form).
 const SIMULATE = process.env.SIMULATE === '1' || process.argv.includes('--simulate');
@@ -46,7 +48,7 @@ const KEY = process.env.PRESAGE_API_KEY ?? '';
 const UI = path.resolve(ROOT, process.env.UI_DIR ?? 'ui');
 // Design renders only (tools/shots): lets a script push events down the same SSE path.
 const DESIGN = process.env.DESIGN === '1';
-const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0), drops: parseDrops(process.env.SIM_DROP), warns: parseDrops(process.env.SIM_WARN, 'SIM_WARN'), fail: parseFail(process.env.SIM_FAIL), clock: parseClock(process.env.SIM_CLOCK), apart: parseClock(process.env.SIM_APART, 'SIM_APART'), truth: process.env.SIM_TRUTH || null } : null;
+const SIM = SIMULATE ? { seed: Number(process.env.SIM_SEED ?? Date.now() >>> 0), drops: parseDrops(process.env.SIM_DROP), warns: parseDrops(process.env.SIM_WARN, 'SIM_WARN'), unsure: parseDrops(process.env.SIM_UNSURE, 'SIM_UNSURE'), fail: parseFail(process.env.SIM_FAIL), clock: parseClock(process.env.SIM_CLOCK), apart: parseClock(process.env.SIM_APART, 'SIM_APART'), truth: process.env.SIM_TRUTH || null } : null;
 if (SIM?.truth && !CARDS.some((c) => c.id === SIM.truth)) throw new Error(`SIM_TRUTH must be one of ${CARDS.map((c) => c.id).join(', ')}`);
 const cameras = () => (SIMULATE ? [{ id: -1, name: 'Simulated sensor' }] : sdk.listCameras());
 
@@ -173,6 +175,7 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
   const cam = cams[cameraIndex] ?? cams[0];
   if (!cam) throw new Error('No camera found.');
   setClock();
+  lastAnswered = null; // whoever sat before, their answer stays on the list of kept readings
   const seed = SIMULATE ? (SIM.seed + simRuns++) >>> 0 : Date.now() >>> 0;
   const id = (SIMULATE ? 'sim-' : '') + new Date(clock()).toISOString().replace(/[:.]/g, '-');
   const s = {
@@ -196,14 +199,14 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
   s.said = null; s.trouble = null; s.heard = 0; // the SDK's last complaint, the last one about the face or chest, and when it last said anything
   s.pulseWaited = 0; s.noPulse = false; // how long the cards have waited for the pulse alone, and whether they have stopped waiting
   const sensor = SIMULATE
-    ? (h) => startSimulated({ truth: simTruth, seed, drops: SIM.drops, warns: SIM.warns, fail: SIM.fail, step: SIM.clock, apart: SIM.apart, now: clock, ...h })
+    ? (h) => startSimulated({ truth: simTruth, seed, drops: SIM.drops, warns: SIM.warns, unsure: SIM.unsure, fail: SIM.fail, step: SIM.clock, apart: SIM.apart, now: clock, ...h })
     : (h) => sdk.startSensing({ apiKey: KEY, cameraId: cam.id, ...h });
   try {
     s.handle = sensor({
       onFrame: (f) => send({ type: 'frame', w: f.w, h: f.h, rgb: f.rgb.toString('base64') }),
       onSamples: (arr) => {
         const now = clock();
-        for (const x of arr) { s.samples.push(x); counts[x.ch] = (counts[x.ch] ?? 0) + 1; s.arrival[x.ch] = now; }
+        for (const x of arr) { s.samples.push(x); counts[x.ch] = (counts[x.ch] ?? 0) + 1; s.arrival[x.ch] = now; if (x.ch === 'chest' && x.stable) s.sureAt = now; }
         // talking voids the card on screen, so the moment the SDK sees it, the page says so
         for (const x of arr) if (x.ch === 'talk') talkSince = x.on ? (talkSince ?? x.t) : null;
         if (s.phase === 'reading' && !s.holding && talkSince != null && now - talkSince > 800 && now - lastCue > 6000) { lastCue = now; send({ type: 'cue', cue: 'talk' }); }
@@ -214,7 +217,7 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
           // a short tail of the pulse waveform and chest trace for the settle screen, and of the
           // skin response for the watchers' chart, which joins the tails into one record
           const tail = (ch, ms) => s.samples.filter((x) => x.ch === ch && x.t > now - ms).map((x) => [x.t, x.v]);
-          send({ type: 'live', fps, pulse: p && { v: p.v, conf: p.conf, stable: p.stable }, breath: b && { v: b.v, conf: b.conf }, eda: !!e, counts, ap: tail('ap', 6000), chest: tail('chest', 12000), skin: tail('eda', 6000), t: now - s.startedAt, now });
+          send({ type: 'live', fps, pulse: p && { v: p.v, conf: p.conf, stable: p.stable }, breath: b && { v: b.v, conf: b.conf }, sure: breathSure(s, now), eda: !!e, counts, ap: tail('ap', 6000), chest: tail('chest', 12000), skin: tail('eda', 6000), t: now - s.startedAt, now });
         }
       },
       onValidation: (v) => {
@@ -236,6 +239,7 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
         if (why) s.timers.push(setTimeout(() => sensorLost(s, why), 0));
         else send({ type: 'sdkError', ...e });
       },
+      onInsight: () => { s.insights = (s.insights ?? 0) + 1; }, // counted, never read
       onFps: (f) => { fps = f; if (s.fps.length < 2000) s.fps.push([clock(), f]); },
     });
   } catch (e) {
@@ -250,8 +254,9 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
   }
 
   // Settle: at least settleMs, then until the signals have flowed cleanly for SETTLE_CLEAN_MS
-  // and the skin estimate has started (the SDK sent its first ones after about 40 s). Past
-  // SETTLE_SKIN_MS the cards go without it rather than keep the player waiting.
+  // the skin estimate has started (the SDK sent its first ones after about 40 s) and Presage is
+  // sure of the breathing. Past SETTLE_SKIN_MS the cards go without those two rather than keep the
+  // player waiting; a signal it is not sure of is then left out, pass by pass (src/features.js).
   const settleUntil = clock() + TIMING.settleMs;
   let cleanSince = null;
   const waitReady = () => {
@@ -259,8 +264,8 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
     const now = clock();
     if (now - s.startedAt > SETTLE_GIVE_UP_MS) { stopSession("I couldn't get a steady pulse and breathing in three minutes. More light on your face helps, and so does sitting back so the top of your chest is in view."); return; }
     if (ready(s, now)) cleanSince ??= now; else cleanSince = null;
-    const skin = !!s.arrival.eda || now - s.startedAt >= SETTLE_SKIN_MS;
-    if (now >= settleUntil && cleanSince && now - cleanSince >= SETTLE_CLEAN_MS && skin) {
+    const rest = (!!s.arrival.eda && breathSure(s, now)) || now - s.startedAt >= SETTLE_SKIN_MS;
+    if (now >= settleUntil && cleanSince && now - cleanSince >= SETTLE_CLEAN_MS && rest) {
       s.settledAt = now;
       s.handle?.preview(false);
       runSchedule(s);
@@ -335,10 +340,7 @@ function runSchedule(s) {
 function markInterrupted(s, p) {
   p.interrupted = true;
   if (p.buffer || p.retry) return;
-  // show this card once more at the end of its pass; if it was the pass's last card, next
-  let at = s.k;
-  for (let j = s.queue.length - 1; j >= s.k; j--) if (s.queue[j].series === p.series) { at = j + 1; break; }
-  s.queue.splice(at, 0, { card: p.card, series: p.series, buffer: false, retry: true });
+  showAgain(s.queue, s.k, p);
   send({ type: 'progress', of: s.queue.length, series: s.queue.map((q) => q.series) });
 }
 
@@ -400,7 +402,7 @@ async function finish(s) {
     const r = read({ samples: s.samples, presentations: s.presentations.filter(Boolean), cards: s.cards });
     const { rows, ...answer } = r;
     s.answer = { ...answer, savedAt: clock() };
-    s.rows = rows.map((x) => ({ i: x.i, series: x.series, card: x.card, values: x.values, valid: x.valid, why: x.why }));
+    s.rows = rows.map((x) => ({ i: x.i, series: x.series, card: x.card, values: x.values, valid: x.valid, why: x.why, ...(x.unsure ? { unsure: x.unsure } : {}) }));
     s.sheet = buildSheet({ samples: s.samples, presentations: s.presentations.filter(Boolean), rows, guess: answer.guess, noPulseAt: s.noPulseAt });
     s.phase = 'answered';
     save(s); // the answer is on disk before the player is asked for their card
@@ -587,6 +589,8 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true });
     }
+    // "Read someone else": the next player's page must not open on the last one's answer
+    if (req.method === 'POST' && url.pathname === '/api/next') { lastAnswered = null; return json(res, 200, { ok: true }); }
     if (req.method === 'POST' && url.pathname === '/api/abort') { await stopSession('stopped by player'); return json(res, 200, { ok: true }); }
     if (req.method === 'POST' && url.pathname === '/api/truth') { const b = await body(req); return json(res, 200, recordTruth(String(b.id ?? ''), b.card)); }
     if (req.method === 'POST' && url.pathname === '/api/erase') { const b = await body(req); return json(res, 200, eraseSaved(String(b.id ?? ''))); }

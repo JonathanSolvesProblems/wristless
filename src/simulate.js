@@ -11,6 +11,7 @@
 // warns: [{ from, to }], when the SDK asks for more of the chest, the way it did in my first live
 // run (results/sdk-notes.md): breathing goes on, the face mesh pauses, and the pulse waveform and
 // skin estimate stop. They come back after PULSE_BACK_MS without a warning, in one block.
+// unsure: [{ from, to }], when the sensor sends breathing but marks it as not sure (stable: false).
 // fail: { code, at } is one SDK error that many seconds after start; { code, card } is one two
 // seconds after that many cards, and no sample comes after it.
 import { stream, HZ } from '../tools/synth.js';
@@ -19,7 +20,7 @@ export const PULSE_BACK_MS = 13400;
 const FROM_PULSE = new Set(['ap', 'eda', 'pulse']);
 const round = (v) => Math.round(v * 1e5) / 1e5;
 
-export function startSimulated({ truth, seed = 1, drops = [], warns = [], fail = null, step = null, apart = null, now: read = Date.now, onSamples, onValidation, onError, onFps }) {
+export function startSimulated({ truth, seed = 1, drops = [], warns = [], unsure = [], fail = null, step = null, apart = null, now: read = Date.now, onSamples, onValidation, onError, onFps }) {
   const start = read();
   // a correction of the computer's clock, which the sensor's own times do not follow
   const correct = step && setTimeout(() => { const real = Date.now; Date.now = () => real() + step.ms; }, step.at * 1000);
@@ -45,6 +46,7 @@ export function startSimulated({ truth, seed = 1, drops = [], warns = [], fail =
       for (const x of gen.tick(t)) {
         if (warned && (x.ch === 'head' || x.ch === 'expr' || FROM_PULSE.has(x.ch))) continue;
         if (off && (x.ch === 'ap' || x.ch === 'chest' || x.ch === 'belly' || x.ch === 'head')) continue;
+        if ((x.ch === 'chest' || x.ch === 'belly') && during(unsure, t)) x.stable = false;
         if (typeof x.v === 'number') x.v = round(x.v);
         if (typeof x.ear === 'number') x.ear = round(x.ear);
         (restart && FROM_PULSE.has(x.ch) ? held : batch).push(x);
@@ -53,7 +55,7 @@ export function startSimulated({ truth, seed = 1, drops = [], warns = [], fail =
         lastRate = t;
         const { hr, br } = gen.rates();
         if (!restart) batch.push({ ch: 'pulse', t, v: round(hr), stable: true, conf: 90 });
-        batch.push({ ch: 'brate', t, v: round(br), stable: true, conf: 90 });
+        batch.push({ ch: 'brate', t, v: round(br), ...(during(unsure, t) ? { stable: false, conf: 20 } : { stable: true, conf: 90 }) });
       }
     }
     onValidation?.({ t: own(now), ...(lost(now) ? { code: 1, hint: 'Simulated: face not found.' } : during(warns, now) ? { code: 7, hint: 'Simulated: place more of the chest in view.' } : { code: 0, hint: '' }) });

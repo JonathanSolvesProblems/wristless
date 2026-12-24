@@ -1,6 +1,6 @@
 // End-to-end check of the server path a live reading takes, on the simulated sensor.
 //
-//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--warn 60-61,90-91] [--fail 4@card19] [--clock 200:5700] [--port 4799]
+//   node tools/e2e-sim.js [--truth QH] [--seed 7] [--drop 70-80] [--warn 60-61,90-91] [--unsure 140-230] [--fail 4@card19] [--clock 200:5700] [--port 4799]
 //
 // Starts server.js with SIMULATE=1, opens the event stream as the page does, starts a
 // reading, reports each card as shown (as the page does), waits for the answer, checks the
@@ -19,6 +19,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ?
 const TRUTH = arg('truth', 'QH');
 const SEED = arg('seed', '7');
 const WARN = arg('warn', ''); // warnings about the chest: they cost the pulse, never the breathing
+const UNSURE = arg('unsure', ''); // seconds in which breathing comes, marked as not sure
 const DROP = arg('drop', WARN ? '' : '70-80');
 const PORT = Number(arg('port', '4799'));
 const CLOCK = arg('clock', '200:5700'); // Windows corrected my clock by 5.7 s in the middle of this very run once: every run does it now
@@ -50,7 +51,7 @@ function request(method, p, body) {
 fs.rmSync(path.join(ROOT, DIR), { recursive: true, force: true }); // one reading per run, so the summary holds only it
 const server = spawn(process.execPath, ['server.js'], {
   cwd: ROOT,
-  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, SIM_WARN: WARN, SIM_FAIL: FAIL, SIM_CLOCK: CLOCK, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
+  env: { ...process.env, SIMULATE: '1', SIM_TRUTH: TRUTH, SIM_SEED: SEED, SIM_DROP: DROP, SIM_WARN: WARN, SIM_UNSURE: UNSURE, SIM_FAIL: FAIL, SIM_CLOCK: CLOCK, PORT: String(PORT), READINGS_DIR: DIR, NO_OPEN: '1', PRESAGE_API_KEY: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOut = '';
@@ -182,6 +183,14 @@ try {
   const needed = settledAfter(asItWent({ samples: before.samples, presentations: all, cards: before.cards }));
   check('the table hears how many cards I needed, the same as from the saved file', watched.needed === needed && needed > 0, `from card ${watched.needed} of ${all.filter((p) => !p.buffer).length} on`);
 
+  // the player leaves without telling, and someone else sits down: their page must not open on this answer
+  const refreshed = (await request('GET', '/api/config')).body.pending;
+  await request('POST', '/api/next', {});
+  check('a refresh goes back to an answer still waiting, "Read someone else" does not', refreshed === id && (await request('GET', '/api/config')).body.pending === null, `${refreshed}, then none`);
+  if (UNSURE) {
+    const left = before.sheet.passes.filter((p) => p.unsure?.includes('chest')).map((p) => p.series), scored = before.rows.filter((r) => r.valid), none = scored.filter((r) => r.values.chestSuppression == null); // a card I lost sight of has no breathing either
+    check('breathing marked as not sure is left out of that pass, and only there', left.length > 0 && none.length > 0 && scored.every((r) => left.includes(r.series) === (r.values.chestSuppression == null)), `left out of pass ${left.join(', ')}, ${none.length} of ${scored.length} cards`);
+  }
   const truth = await request('POST', '/api/truth', { id, card: TRUTH });
   check('card entered', truth.status === 200, JSON.stringify(truth.body));
   const again = await request('POST', '/api/truth', { id, card: TRUTH });

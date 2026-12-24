@@ -208,3 +208,22 @@ export function readingContext(by) {
 }
 
 export const FEATURE_KEYS = ['chestSuppression', 'bellySuppression', 'heartSlowing', 'skinRise', 'blinkHold', 'faceFlicker'];
+
+// Presage marks every sample with whether it is sure of that signal (`stable`; the breathing traces
+// carry the breathing rate's mark). A signal counts in a pass only if Presage was sure of it for at
+// least half of the time I look at there. By the pass and not by the card, for two reasons: the
+// cards of a pass are compared with each other, so on the same signals, and a held breath, which is
+// just the reaction I'm looking for, can make Presage less sure for a moment.
+export const SURE_SHARE = 0.5;
+const FROM = { chestSuppression: 'chest', bellySuppression: 'belly', heartSlowing: 'ap', skinRise: 'eda', blinkHold: 'blink', faceFlicker: 'expr' };
+export function leaveOutUnsure(rows, by) {
+  for (const series of new Set(rows.map((r) => r.series))) {
+    const pass = rows.filter((r) => r.series === series);
+    for (const k of FEATURE_KEYS) {
+      let sure = 0, all = 0;
+      for (const r of pass) for (const x of inWindow(by[FROM[k]], r.shownAt, ...WINDOWS.breath)) { all++; if (x.stable !== false) sure++; }
+      if (sure >= SURE_SHARE * all) continue;
+      for (const r of pass) { r.values[k] = null; (r.unsure ??= []).push(FROM[k]); }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdWords, healthy, ready, note, onlyPulse, settleHint, standing, endsReading, sdkStopped, cannotStart, SAID_MS, GONE_MS, PULSE_LATE_MS } from '../src/status.js';
+import { holdWords, healthy, ready, note, onlyPulse, settleHint, standing, endsReading, sdkStopped, cannotStart, SAID_MS, GONE_MS, PULSE_LATE_MS, UNSURE_LATE_MS, breathSure } from '../src/status.js';
 
 const now = 1_000_000;
 const flowing = { ap: now - 100, chest: now - 100 };
@@ -79,8 +79,18 @@ test('the next card waits while the face mesh is silent, as it is through a stan
 test('before the first card, a pulse that is late gets a reason', () => {
   const s = { arrival: { chest: now }, startedAt: now - PULSE_LATE_MS };
   assert.match(settleHint(s, now), /fifteen seconds without a break/);
-  assert.equal(settleHint({ ...s, startedAt: now - PULSE_LATE_MS + 1 }, now), '');
-  assert.equal(settleHint({ ...s, arrival: flowing }, now), '');
+  assert.equal(settleHint({ ...s, startedAt: now - PULSE_LATE_MS + 1, sureAt: now }, now), '');
+  assert.equal(settleHint({ ...s, arrival: flowing, sureAt: now }, now), '');
+});
+
+test('before the first card, breathing Presage is not sure of is not breathing I have', () => {
+  const s = { arrival: flowing, startedAt: now - UNSURE_LATE_MS };
+  assert.equal(breathSure(s, now), false, 'it never was sure');
+  assert.equal(breathSure({ ...s, sureAt: now - GONE_MS }, now), false, 'not any more');
+  assert.equal(breathSure({ ...s, sureAt: now - GONE_MS + 1 }, now), true);
+  assert.match(settleHint(s, now), /not sure yet that it's your breathing/);
+  assert.equal(settleHint({ ...s, startedAt: now - UNSURE_LATE_MS + 1 }, now), '', 'it needs half a minute in any case');
+  assert.equal(settleHint({ ...s, arrival: { ...flowing, chest: now - GONE_MS } }, now), '', 'no chest trace at all: the SDK says what to do');
 });
 
 test('a complaint stands for as long as the SDK says nothing after it', () => {

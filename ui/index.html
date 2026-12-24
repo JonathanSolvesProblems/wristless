@@ -51,7 +51,10 @@
         <label class="field hidden" id="sim-field">Rehearsal only: the card you wrote, so the made-up player can hide the same one. I won't look. <select id="sim-card"><option value="">Choose your card</option></select></label>
         <label class="field" id="camera-field">Camera <select id="camera"></select></label>
         <p class="field camera-one hidden" id="camera-one"></p>
-        <label class="consent"><input type="checkbox" id="consent"> <span>I agree to be read. The camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk, which way my head and eyes point and how open my eyes are, on this laptop. Anyone watching may see these signals live on a second screen. No video is saved or sent. The reading's numbers are saved on this laptop, and I can erase them after.</span></label>
+        <label class="consent"><input type="checkbox" id="consent"> <span><b id="agree">I'm 18 or older and I agree to be read.</b>
+          <span>On this laptop, the camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk, which way my head and eyes point and how open my eyes are. <span id="no-video">No video is saved or sent.</span></span>
+          <span>About once a minute, my pulse rate and breathing rate go to Presage, who make the camera reader. An AI service writes a note on them that this game never uses.</span>
+          <span>The reading's numbers are saved on this laptop, where I can erase them after. Anyone watching may see them live on a second screen.</span></span></label>
         <button id="start" class="action">I've written my card down</button>
         <p id="intro-msg" class="msg" role="status"></p>
         <button id="erase-stopped" class="plain hidden">Erase what was recorded</button>
@@ -124,7 +127,7 @@
         <canvas id="guess-sheet" role="img" aria-label="The sheet from the drum: one strip per pass, the player's breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
         <button id="race-start" class="action">Start the drum</button>
       </div>
-      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
+      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span class="key key-unsure hidden">Presage wasn't sure, not counted</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
     </figure>
     <div class="guess-pick">
       <p id="guess-ask">Your call. One tap and I'll show you mine, and the card they wrote.</p>
@@ -170,7 +173,7 @@
     <figure class="evidence">
       <p class="sheet-lead">The whole sheet off the drum, one strip for each pass.</p>
       <canvas id="sheet" role="img" aria-label="The sheet from the drum: one strip per pass, your breathing, heart rate, skin response and blinks, with the moment each card appeared"></canvas>
-      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span id="key-mine" class="key key-mine">the card I named</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
+      <figcaption class="sheet-key"><span class="key key-breath">breathing</span> <span class="key key-heart">heart rate</span> <span class="key key-skin">skin response</span> <span class="key key-blink">blinks</span> <span id="key-mine" class="key key-mine">the card I named</span> <span class="key key-unsure hidden">Presage wasn't sure, not counted</span> <span class="key key-jk"><b>Jk</b> a warm-up card, not counted</span></figcaption>
     </figure>
     <section class="how" aria-labelledby="how-read">
       <h2 id="how-read">How I read you</h2>

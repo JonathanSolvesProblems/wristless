@@ -6,7 +6,7 @@
 // signals are combined with fixed weights. The card with the strongest combined reaction
 // is named. Lykken's original points (2 for the biggest reaction in a pass, 1 for the
 // second) are computed alongside as a check.
-import { channels, readingContext, presentationFeatures, FEATURE_KEYS } from './features.js';
+import { channels, readingContext, presentationFeatures, leaveOutUnsure, FEATURE_KEYS } from './features.js';
 
 // The signals come from the published studies (post/sources.md). The weights are my own plain choice,
 // not fitted to anyone: 1 each, half for blinks and the face. Frozen at tag reading-freeze before any
@@ -36,6 +36,7 @@ export function featureRows({ samples, presentations }) {
       if (p.interrupted) { f.valid = false; f.why = [...f.why, p.unseen ? 'not on screen' : 'signal lost']; }
       return { i: p.i, series: p.series, card: p.card, shownAt: p.shownAt, retry: !!p.retry, ...f };
     });
+  leaveOutUnsure(rows, by);
   return { rows, ctx, by };
 }
 

@@ -248,9 +248,10 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth, blank = false }) {
     }
     g.strokeStyle = ink; g.lineJoin = 'round';
     // breathing, solid
-    g.lineWidth = 1.5; trace(p.breath, top + 5, top + hgt * 0.46);
+    const inkFor = (line, w) => { const pale = notSure(sheet, p, line); g.strokeStyle = pale ? soft : ink; g.lineWidth = pale ? w * 0.6 : w; };
+    inkFor('breath', 1.5); trace(p.breath, top + 5, top + hgt * 0.46);
     // heart rate beat by beat, dashed
-    g.lineWidth = 1.3; g.setLineDash([3.5, 2]); g.beginPath();
+    inkFor('heart', 1.3); g.setLineDash([3.5, 2]); g.beginPath();
     let prevT = null;
     for (const [t, bpm] of p.heart) {
       const x = xOf(t), v = Math.min(1, Math.max(0, (bpm - hLo) / ((hHi - hLo) || 1)));
@@ -260,7 +261,7 @@ function drawSheetFlat(cssW, dpr, { sheet, guess, truth, blank = false }) {
     }
     g.stroke();
     // skin response, dotted
-    if (p.skin) { g.setLineDash([0.1, 3.2]); g.lineWidth = 2.4; g.lineCap = 'round'; trace(p.skin, top + hgt * 0.74, top + hgt * 0.88); }
+    if (p.skin) { g.setLineDash([0.1, 3.2]); inkFor('skin', 2.4); g.lineCap = 'round'; trace(p.skin, top + hgt * 0.74, top + hgt * 0.88); }
     g.setLineDash([]); g.lineCap = 'butt';
     // blinks, a tick each at the foot of the strip
     g.fillStyle = ink;
@@ -318,6 +319,23 @@ const TELL_LINE = { chestSuppression: 'breath', bellySuppression: 'breath', hear
 const TELL_NOTE = { breath: 'your breathing goes quiet', heart: 'your heart slows', skin: 'your skin response rises', blinks: 'you stop blinking' };
 // The library page shows other people's readings: the same words, said about them.
 const LIBRARY = document.documentElement.dataset.mode === 'library';
+// A signal Presage was not sure of does not count in that pass (src/features.js): say which, and where.
+const UNSURE = { chest: 'your chest breathing', belly: 'your belly breathing', ap: 'your pulse', eda: 'your skin response', blink: 'your blinks', expr: 'your face' };
+function unsureLines(sheet) {
+  const where = new Map();
+  for (const p of sheet?.passes ?? []) {
+    if (!p.unsure?.length) continue;
+    const both = p.unsure.includes('chest') && p.unsure.includes('belly');
+    const what = andList([...(both ? ['your breathing'] : []), ...p.unsure.filter((ch) => !both || (ch !== 'chest' && ch !== 'belly')).map((ch) => UNSURE[ch])]);
+    where.set(what, [...(where.get(what) ?? []), String(p.series)]);
+  }
+  const every = sheet?.passes?.length;
+  return [...where].map(([what, at]) => (at.length > 1 && at.length === every ? `Presage wasn't sure of ${what} in any pass, so I didn't count it.`
+    : `Presage wasn't sure of ${what} in ${at.length > 1 ? 'passes' : 'pass'} ${andList(at)}, so I didn't count it there.`));
+}
+// A line drawn from a signal that did not count in that pass is thin and pale, so nobody reads the card off it.
+const notSure = (sheet, pass, line) => !!pass.unsure?.includes({ breath: sheet.breath ?? 'chest', heart: 'ap', skin: 'eda' }[line]);
+const sureKey = (sheet) => document.querySelectorAll('.key-unsure').forEach((el) => el.classList.toggle('hidden', !(sheet?.passes ?? []).some((p) => ['breath', 'heart', 'skin'].some((line) => notSure(sheet, p, line)))));
 const third = (t) => (LIBRARY ? t.replace(/\bYour\b/g, 'Their').replace(/\byour\b/g, 'their').replace(/\bYou\b/g, 'They').replace(/\byou\b/g, 'they') : t);
 
 // Where the ring may sit, in ms after the card: the same windows the score reads (WINDOWS.edaPost
@@ -381,7 +399,7 @@ function drawMoment(cssW, dpr, { sheet, guess }) {
     }
     k.stroke();
   };
-  const heavy = (key, w) => (key === lead ? w * 1.75 : w);
+  const heavy = (key, w) => { const pale = notSure(sheet, pass, key); k.strokeStyle = pale ? soft : ink; return key === lead ? w * 1.75 : pale ? w * 0.6 : w; };
   k.strokeStyle = ink; k.lineJoin = 'round'; k.lineCap = 'round';
   k.lineWidth = heavy('breath', 1.5); trace(pass.breath, bands.breath);
   // a beat either side of the window, clipped at the strip's edge, so the line runs the full width
@@ -392,7 +410,7 @@ function drawMoment(cssW, dpr, { sheet, guess }) {
   let prevT = null;
   for (const [t, bpm] of beats) { if (prevT != null && t - prevT < 2500) k.lineTo(xOf(t), yHeart(bpm)); else k.moveTo(xOf(t), yHeart(bpm)); prevT = t; }
   k.stroke();
-  if (pass.skin) { k.setLineDash([0.1, heavy('skin', 2.4) * 1.5]); k.lineCap = 'round'; k.lineWidth = heavy('skin', 2.4); trace(pass.skin, bands.skin); }
+  if (pass.skin) { k.lineWidth = heavy('skin', 2.4); k.setLineDash([0.1, (lead === 'skin' ? 4.2 : 2.4) * 1.5]); k.lineCap = 'round'; trace(pass.skin, bands.skin); }
   k.restore();
   k.setLineDash([]); k.lineCap = 'butt'; k.fillStyle = ink;
   for (const t of pass.blinks ?? []) if (t >= t0 && t <= t1) k.fillRect(xOf(t) - 0.5, bot - 8, 1.5, 7);
@@ -503,6 +521,7 @@ function showErase(state, kept) {
     $('erase-ask').textContent = !readingGuess ? 'Erase your signals, your sheet and your name from this laptop? I keep only a note of when you sat.' : $('truth-ask').classList.contains('hidden')
       ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote. The results I publish are totals only, never your reading by itself.'
       : 'Erase your signals, your sheet and your name from this laptop? I keep a short record: when you sat, and my order of the six cards.';
+    if (!readingSim) $('erase-ask').textContent += ' Erasing can\'t reach the pulse and breathing rates Presage was sent.';
     if (readingCopied) $('erase-ask').textContent += COPY_DOWN;
     $('erase-no').focus({ preventScroll: true });
   }
@@ -585,6 +604,7 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   $('moment-fig').classList.remove('hidden');
   document.querySelector('#answer .how').classList.remove('hidden');
   sheetState = sheet?.passes?.length ? { sheet, guess, truth: truth ?? null } : null;
+  sureKey(sheet);
   const c = guess ? byId(guess) : null;
   const second = guess && ranking?.length > 1 && ranking[0].score - ranking[1].score < TORN ? byId(ranking[1].card) : null;
   $('answer-lead').textContent = second ? (LIBRARY ? 'I was torn between two. I named the' : "I'm torn between two. I'll say the") : LIBRARY ? 'I named the' : 'Your card is the';
@@ -637,6 +657,7 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   $('voids').replaceChildren(...(voids ?? []).map((v) => {
     const li = document.createElement('li'); li.textContent = `Pass ${seriesOf(v.i) ?? '?'}, ${byId(v.card).name}: not counted (${v.why.join(', ')}).`; return li;
   }));
+  for (const text of unsureLines(sheet)) { const li = document.createElement('li'); li.textContent = third(text); $('voids').append(li); }
   if (sheet?.noPulse) { const li = document.createElement('li'); li.textContent = third(`Your pulse kept stopping, so from ${sheet.noPulse} on the cards no longer waited for it. Some are read without it.`); $('voids').append(li); }
   show('answer');
   requestAnimationFrame(() => { paintMoment({ animate: true }); armSheet(); });
@@ -799,7 +820,7 @@ function onEvent(ev) {
     case 'validation': $('hint').textContent = ev.hint || ''; pen('face', ev.code === 1 ? false : SEES_YOU.has(ev.code) || pens.face); break;
     case 'live':
       pens.heart = (ev.ap?.length ?? 0) > 10;
-      pens.breath = (ev.chest?.length ?? 0) > 10;
+      pens.breath = (ev.chest?.length ?? 0) > 10 && !!ev.sure; // Presage says when it is sure of it
       pen('skin', !!ev.eda);
       showRates(ev);
       drum.push(ev);
@@ -859,6 +880,9 @@ function rehearsal() {
   el.setAttribute('role', 'note');
   el.textContent = 'This is a rehearsal: no camera is on, and the pulse and breath are made up.';
   document.body.prepend(el);
+  const real = document.createElement('span');
+  real.textContent = 'This is what a real reading asks. In a rehearsal no camera is on and nothing is sent.';
+  $('agree').after(real);
   // no camera, so no picture: the guide alone, and a line that says what belongs there
   for (const id of ['preview', 'hold-preview']) {
     const c = $(id), note = document.createElement('p');
@@ -1001,6 +1025,7 @@ const race = (() => {
     for (const p of passes) { starts.push(T); T += p.dur; }
     const cards = passes.flatMap((p, k) => p.marks.map((m) => ({ T: starts[k] + m.at, card: m.card, counted: !m.buffer })));
     r = { passes, starts, end: T, cards, of: cards.filter((c) => c.counted).length, went: reading.went ?? null, sure: settledAfter(reading.went), pos: 0, most: 0, state: 'ready', shown: null, art: null, last: 0 };
+    sureKey(reading.sheet);
     layout();
     $('race-card').replaceChildren(); $('race-now').classList.add('hidden');
     $('guess').classList.remove('on');
@@ -1208,7 +1233,10 @@ async function init() {
   if (config.simulated) rehearsal();
   fan();
   // filming for the demo video (npm run start:broll) catches the camera picture too: say so
-  if (config.filming) $('consent').nextElementSibling.textContent = "I agree to be read, and filmed. The camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk, which way my head and eyes point and how open my eyes are, on this laptop, and anyone watching may see these signals live on a second screen. This time the screen is also being filmed for a video, camera picture included, and the film is saved on this laptop. The reading's numbers are saved on this laptop too.";
+  if (config.filming) {
+    $('agree').textContent = "I'm 18 or older and I agree to be read, and filmed.";
+    $('no-video').textContent = 'This time the screen is also filmed for a video, camera picture included, and the film is saved on this laptop.';
+  }
   if (config.simAsks) {
     $('sim-card').append(...config.cards.map((c) => Object.assign(document.createElement('option'), { value: c.id, textContent: `The ${c.name}` })));
     $('sim-field').classList.remove('hidden');
@@ -1251,7 +1279,7 @@ async function init() {
   $('erase-no').onclick = () => { showErase('offer'); $('erase').focus({ preventScroll: true }); };
   $('erase-yes').onclick = eraseThis;
   $('erase-stopped').onclick = eraseStopped;
-  $('again').onclick = () => { if (stale) { location.href = location.pathname; return; } stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; $('sim-card').value = ''; $('kept-msg').textContent = ''; history.replaceState(null, '', location.pathname); show('intro'); showKept(); };
+  $('again').onclick = () => { post('/api/next', {}).catch(() => {}); if (stale) { location.href = location.pathname; return; } stoppedId = null; $('erase-stopped').classList.add('hidden'); $('consent').checked = false; $('start').disabled = false; $('intro-msg').textContent = ''; $('player').value = ''; $('sim-card').value = ''; $('kept-msg').textContent = ''; history.replaceState(null, '', location.pathname); show('intro'); showKept(); };
   $('kept-open').onclick = () => showKept({ open: $('kept-open').getAttribute('aria-expanded') !== 'true' });
   showKept();
   // a saved reading, replayed: /?reading=<id>
