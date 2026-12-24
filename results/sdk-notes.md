@@ -50,7 +50,7 @@ My own, on the same laptop and camera, SDK 3.5.0, the same ten metrics: 5 minute
 - On 10 December I wrote that only a real reading would tell how much breathing the SDK is sure of. The first answer is about half. In the first pass it was sure of 49% of the chest trace, just under the line, so that pass counted without my breathing.
 - The belly trace never really came: 58 samples in five and a half minutes, against 9,218 from the chest. All the breathing in this reading is the chest's.
 - The pulse and the skin proxy started 11 s in, against 26 s in the camera check. This time I had the framing guide on the screen. It's one run each, so I can't say that was why.
-- It lost me once. The SDK asked me to hold still, the pulse waveform stopped for two seconds at 4:04, and the cards waited from 4:09 to 4:21. The card that was up, the Ten of Spades in the third pass, was set aside and came up again at the end.
+- It lost me once. The SDK asked me to hold still, the pulse waveform stopped for two seconds at 4:04, and the cards waited from 4:09 to 4:21. The card that was up, the Ten of Spades in the third pass, was set aside and came up again at the end. The SDK had also marked me as talking for about a third of that card, which alone would have set it aside.
 - Six of the AI notes the SDK writes on pulse and breathing came back during the reading. Wristless counted them and dropped them.
 
 ## Carried over from round 1 (Unskipped, November 2026)
