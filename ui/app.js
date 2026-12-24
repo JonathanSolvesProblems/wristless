@@ -596,10 +596,11 @@ function keptRow(r) {
 // Set on simulated readings on 23 December 2026, before any live one (tools/torn.js): with no
 // reaction or a faint one, a card named by less was right about 1 time in 3, by more about 4 in 5.
 const TORN = 0.2;
-function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, copied, went, visitor }) {
+function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, copied, went, visitor, practice: made }) {
   readingId = id;
+  if (LIBRARY) markPractice(!!made);
   readingSim = !!(simulated ?? config.simulated);
-  readingPlayer = (player ?? (LIBRARY ? '' : $('player').value) ?? '').trim();
+  readingPlayer = made ? 'The made-up player' : (player ?? (LIBRARY ? '' : $('player').value) ?? '').trim();
   readingCopied = !!copied; readingGuess = guess ?? null;
   $('share-name').checked = false;
   showShare(truth && !LIBRARY ? (shared ? 'shared' : 'ask') : 'off');
@@ -672,8 +673,9 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   requestAnimationFrame(() => { paintMoment({ animate: true }); armSheet(); });
   if (LIBRARY) {
     $('bycard').textContent = mindLine(went);
-    const g = guesses(), next = shelf.find((r) => !g[r.id]);
+    const g = guesses(), next = (made ? practice : shelf).find((r) => !g[r.id]);
     $('read-next').classList.toggle('hidden', !next);
+    $('read-next').textContent = made ? 'Try the next practice sheet' : 'Read the next sheet';
     $('read-next').onclick = next ? () => openGuess(next.id, { swap: true }) : null;
   }
   if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth, visitor);
@@ -885,13 +887,16 @@ function fan() {
 
 // A rehearsal on the simulated sensor (SIMULATE=1), or a saved one replayed, says so on
 // every screen. It is set once and never changes during a pass.
-function rehearsal() {
-  if (document.querySelector('.rehearsal')) return;
+function madeUp(text) {
   const el = document.createElement('p');
   el.className = 'rehearsal';
   el.setAttribute('role', 'note');
-  el.textContent = 'This is a rehearsal: no camera is on, and the pulse and breath are made up.';
-  document.body.prepend(el);
+  el.textContent = text;
+  return el;
+}
+function rehearsal() {
+  if (document.querySelector('.rehearsal')) return;
+  document.body.prepend(madeUp('This is a rehearsal: no camera is on, and the pulse and breath are made up.'));
   const real = document.createElement('span');
   real.textContent = 'This is what a real reading asks. In a rehearsal no camera is on and nothing is sent.';
   $('agree').after(real);
@@ -907,11 +912,19 @@ function rehearsal() {
 // ---------- the library: other people's readings, for someone at home to read ----------
 // The shelf lists who was read and when, never who I got right. A visitor picks a card from
 // the bare sheet before I show mine; their guesses stay in this tab only.
-let shelf = [], current = null;
+// The practice sheets are made up (tools/practice.js): a list of their own, never in the tally.
+let shelf = [], practice = [], current = null;
 const readings = new Map();
 const GUESSES = 'wristless-guesses';
 const guesses = () => { try { return JSON.parse(sessionStorage.getItem(GUESSES) ?? '{}'); } catch { return {}; } };
 const sitter = (r) => r.player || 'A sitter';
+const isPractice = (id) => practice.some((r) => r.id === id);
+// said at the top of the page for as long as a practice sheet is open
+let practiceBar = null;
+function markPractice(on) {
+  practiceBar ??= madeUp('This is a practice sheet. Nobody sat for it: the pulse and breathing are made up.');
+  if (on) document.body.prepend(practiceBar); else practiceBar.remove();
+}
 const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 async function loadReading(id) {
@@ -925,12 +938,13 @@ async function loadReading(id) {
 
 function showShelf() {
   const g = guesses();
-  $('shelf').replaceChildren(...shelf.map((r) => {
+  markPractice(false);
+  const row = (r, name, note) => {
     const li = document.createElement('li');
     const no = document.createElement('span'); no.className = 'no'; no.textContent = r.n;
-    const b = document.createElement('button'); b.className = 'plain'; b.textContent = sitter(r);
+    const b = document.createElement('button'); b.className = 'plain'; b.textContent = name;
     b.onclick = () => openGuess(r.id, { step: true });
-    const when = document.createElement('span'); when.className = 'when'; when.textContent = day(r.date);
+    const when = document.createElement('span'); when.className = 'when'; when.textContent = note;
     li.append(no, b, when);
     const mine = g[r.id];
     if (mine) {
@@ -939,14 +953,18 @@ function showShelf() {
       li.append(d);
     }
     return li;
-  }));
+  };
+  $('shelf').replaceChildren(...shelf.map((r) => row(r, sitter(r), day(r.date))));
+  $('practice-list').replaceChildren(...practice.map((r) => row(r, 'A made-up player', r.level)));
+  $('practice').classList.toggle('hidden', !practice.length);
   $('shelf-empty').classList.toggle('hidden', shelf.length > 0);
   for (const id of ['invite', 'score-them']) $(id).classList.toggle('hidden', !shelf.length); // nothing to invite anyone to yet
   $('shelf').classList.toggle('hidden', !shelf.length);
   const done = shelf.filter((r) => g[r.id]);
-  const next = shelf.find((r) => !g[r.id]) ?? shelf[0];
-  $('next-sheet').classList.toggle('hidden', !shelf.length);
-  $('next-sheet').textContent = !done.length ? 'Read the first sheet' : done.length < shelf.length ? 'Read the next sheet' : 'Look at the first sheet again';
+  const from = shelf.length ? shelf : practice; // nobody on the shelf yet: the button opens a practice sheet
+  const next = from.find((r) => !g[r.id]) ?? from[0];
+  $('next-sheet').classList.toggle('hidden', !next);
+  $('next-sheet').textContent = !shelf.length ? 'Try a practice sheet' : !done.length ? 'Read the first sheet' : done.length < shelf.length ? 'Read the next sheet' : 'Look at the first sheet again';
   $('next-sheet').onclick = () => next && openGuess(next.id, { step: true });
   $('lede-me').classList.toggle('hidden', shelf.length > 0); // an empty shelf has nothing to find yet
   $('lede-you').classList.toggle('hidden', !shelf.length);
@@ -966,7 +984,9 @@ async function openGuess(id, { step = false, swap = false } = {}) {
   if (step) history.pushState({ sheet: id }, '', sheetUrl(id));
   else if (swap) history.replaceState(history.state?.sheet ? { sheet: id } : null, '', sheetUrl(id));
   if (before) { renderAnswer({ ...current, visitor: before }); return; }
-  $('guess-title').textContent = `Which card did ${current.player || 'they'} write?`;
+  markPractice(!!current.practice);
+  $('guess-title').textContent = `Which card did ${current.practice ? 'the made-up player' : current.player || 'they'} write?`;
+  $('guess-how').textContent = current.practice ? "I'll write their sheet eight times faster than a person would sit for it." : "I'll write their sheet again, eight times faster than they sat.";
   $('guess-cards').replaceChildren(...config.cards.map((x) => {
     const el = cardEl(x, 'small', 'button');
     el.onclick = () => guessCard(x.id);
@@ -1183,6 +1203,7 @@ async function initLibrary() {
   const idx = await (await fetch('library/index.json')).json();
   config = { cards: idx.cards, buffer: idx.buffer, timing: idx.timing, cameras: [], hasKey: false, simulated: false };
   shelf = idx.readings ?? [];
+  practice = idx.practice ?? [];
   fan();
   $('how-read').textContent = 'How I read them';
   document.querySelectorAll('.how-text p').forEach((p) => { p.textContent = third(p.textContent); });
@@ -1192,7 +1213,7 @@ async function initLibrary() {
   $('race-all').onclick = race.all;
   history.scrollRestoration = 'manual'; // toShelf() brings back the shelf and the tally itself
   showShelf();
-  const fromUrl = () => { const rid = new URLSearchParams(location.search).get('reading'); return rid && shelf.some((r) => r.id === rid) ? rid : null; };
+  const fromUrl = () => { const rid = new URLSearchParams(location.search).get('reading'); return rid && (shelf.some((r) => r.id === rid) || isPractice(rid)) ? rid : null; };
   if (fromUrl()) openGuess(fromUrl());
   addEventListener('popstate', () => { if (fromUrl()) openGuess(fromUrl()); else toShelf(); });
 }

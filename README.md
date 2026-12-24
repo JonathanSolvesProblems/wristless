@@ -10,13 +10,13 @@ J. Randall Brown, a mentalist famous in the 1870s, would take someone from the a
 
 The method is the Concealed Information Test from psychophysiology: one item you know among items you don't, repeated in a fresh random order, scored by comparing reactions within each pass.
 
-Read the people Wristless read, with no camera and no key: [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/). Each sheet there is a real reading its player chose to share. The sheet writes itself again in front of you, eight times faster than they sat, and you call the card before Wristless would have.
+You can also play the reader, with no camera and no key: [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/). A sheet writes itself in front of you, eight times faster than anyone sits for it, and you call the card before Wristless would have. The shelf there is for real readings their players choose to share (none yet). Beside it are three practice sheets with made-up signals, and they say so on every screen.
 
 Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09), December 2026.
 
 ## Trying it
 
-- **No camera, no key:** the [library](https://jonathansolvesproblems.github.io/wristless/). Pick a sheet, start the drum and call the card as soon as you see it. Then see what Wristless said, what the player wrote, and which of you needed fewer cards.
+- **No camera, no key:** the [library](https://jonathansolvesproblems.github.io/wristless/). Pick a sheet (the practice ones are made up), start the drum and call the card as soon as you see it. Then see what Wristless said, what the player wrote, and which of you needed fewer cards.
 - **The whole game, no camera, no key:** `npm run rehearse` (about six minutes). A made-up player takes your seat: tell it which card you wrote, and its simulated pulse and breath give that card away. Wristless still has to find it from the signals. Every screen says it's a rehearsal. It never loads the SDK, so it also runs where Windows blocks the SDK's library.
 - **The real thing:** `npm start` with a Presage key and a webcam, below.
 - **For the people watching:** while a reading runs, http://127.0.0.1:4747/watch shows the player's breathing, pulse waveform and skin response live, every card marked and counted as it comes up. Put it on a second screen behind the laptop: the player sees only the cards. The table writes down its own call and the number of the card it made it on; when it's over, the chart says from which card on Wristless never changed its mind and, once the player has told, which card it was.
@@ -79,6 +79,8 @@ npm run site              # or build the page locally into site/
 ```
 
 The library is published as the branch `library`: one commit holding only `library/`, replaced at every publish, so a reading its player takes back or erases is gone from the branch at the next publish instead of staying in its history. Three limits I can't remove: GitHub can still serve an old commit for a while to anyone who has its exact id, it keeps the files each page was built from for a day, and anyone who downloaded the library before keeps their copy. `library/` is not part of `main`. The page at [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/) is built from that branch by `.github/workflows/pages.yml`.
+
+The practice sheets on the page come from [`tools/practice.js`](tools/practice.js): made-up signals from fixed seeds, scored by the same code as a person's reading. They are drawn when the page is built, they never enter `library/`, and no count includes them. One of the three is a card Wristless gets wrong.
 
 A library entry whose reading is no longer in `tmp/sessions` is kept, with a warning, because its player can no longer take it back from the reveal; `node tools/library.js --prune` removes such entries.
 

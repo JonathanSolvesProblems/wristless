@@ -388,6 +388,10 @@ html:not([data-mode="library"]) .library-only, html[data-mode="library"] .live-o
 .shelf .when { color: var(--muted); font-size: var(--step--1); white-space: nowrap; }
 .shelf .done { grid-column: 2 / -1; margin: -6px 0 10px; color: var(--muted); font-size: var(--step--1); }
 .kept { margin-top: 4px; }
+.practice { display: grid; gap: 10px; width: 100%; margin-top: 6px; }
+.practice.hidden { display: none; }
+.practice h2 { font-size: var(--step-1); }
+.practice > p { margin: 0; }
 .kept .shelf { margin-top: 10px; }
 .kept .shelf li { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 20px; padding: 6px 0; }
 .kept .what { font-size: var(--step--1); font-variant-numeric: tabular-nums; }
