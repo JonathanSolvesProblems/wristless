@@ -18,8 +18,9 @@ import { buildSheet } from './src/sheet.js';
 import { startSimulated, parseDrops, parseFail, parseClock } from './src/simulate.js';
 import { publicView, newLibraryId } from './src/public.js';
 import { eraseReading } from './src/erase.js';
+import { cloudOf } from './src/cloud.js';
 import { SHOWN_LATE_MS, clock, setClock, shownTime, clocksApart } from './src/clock.js';
-import { SDK_DEAD, PULSE_WAIT_MS, note, standing, healthy, ready, onlyPulse, holdWords, settleHint, breathSure, endsReading, sdkStopped, cannotStart } from './src/status.js';
+import { SDK_DEAD, PULSE_WAIT_MS, note, standing, healthy, ready, lostHeart, onlyPulse, holdWords, settleHint, breathSure, endsReading, sdkStopped, cannotStart } from './src/status.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4747);
@@ -44,6 +45,7 @@ const sdkVersion = () => sdk?.sdkVersion() ?? 'none (rehearsal)';
 const RUN = `${process.pid}-${Date.now()}`;
 const LIBRARY = path.resolve(ROOT, process.env.LIBRARY_DIR || 'library'); // what waits here to be published, if anything
 const READINGS = path.resolve(ROOT, process.env.READINGS_DIR || (SIMULATE ? 'tmp/sim-sessions' : 'tmp/sessions'));
+const CLOUD = SIMULATE ? null : cloudOf(READINGS); // a rehearsal's numbers are made up, so there is nothing to warn about
 const KEY = process.env.PRESAGE_API_KEY ?? '';
 const UI = path.resolve(ROOT, process.env.UI_DIR ?? 'ui');
 // Design renders only (tools/shots): lets a script push events down the same SSE path.
@@ -213,7 +215,7 @@ function startReading({ consent = false, cameraIndex = 0, player = '', simCard =
         if (now - lastLive > 500) {
           lastLive = now;
           const last = (ch) => { for (let i = s.samples.length - 1; i >= 0; i--) if (s.samples[i].ch === ch) return s.samples[i]; return null; };
-          const p = last('pulse'), b = last('brate'), e = last('eda');
+          const p = lostHeart(s.arrival, now) ? null : last('pulse'), b = last('brate'), e = last('eda');
           // a short tail of the pulse waveform and chest trace for the settle screen, and of the
           // skin response for the watchers' chart, which joins the tails into one record
           const tail = (ch, ms) => s.samples.filter((x) => x.ch === ch && x.t > now - ms).map((x) => (x.stable === false ? [x.t, x.v, 0] : [x.t, x.v])); // 0: Presage was not sure of this one
@@ -575,7 +577,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname === '/api/kept') return json(res, 200, { readings: keptReadings() });
-    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, simAsks: SIMULATE && !SIM.truth, filming: BROLL, owner: libraryOwner(), busy: !!session, pending: session ? null : pendingReveal() });
+    if (url.pathname === '/api/config') return json(res, 200, { cards: CARDS, buffer: BUFFER, timing: TIMING, cameras: cameras().map((c) => c.name), sdk: sdkVersion(), hasKey: !!KEY || SIMULATE, simulated: SIMULATE, cloud: CLOUD, simAsks: SIMULATE && !SIM.truth, filming: BROLL, owner: libraryOwner(), busy: !!session, pending: session ? null : pendingReveal() });
     if (req.method === 'POST' && url.pathname === '/api/start') { const b = await body(req); const s = startReading(b); return json(res, 200, { id: s.id }); }
     if (req.method === 'POST' && url.pathname === '/api/shown') {
       const b = await body(req);
@@ -617,9 +619,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(SIMULATE
     ? `Wristless is running at ${url} on a SIMULATED sensor (no camera, no key). Readings go to ${path.relative(ROOT, READINGS)}.`
     : `Wristless is running at ${url} (SmartSpectra SDK ${sdkVersion()}${KEY ? '' : ', no API key: add PRESAGE_API_KEY to .env'})${BROLL ? '. Filming the screen into broll/ during each reading.' : ''}`);
-  // "saved on this laptop" stops being true in a folder that is copied to a cloud drive
-  const cloud = /[\\/](OneDrive|Dropbox|Google Drive|My Drive|iCloudDrive|Mobile Documents)([ \\/-]|$)/i.exec(READINGS)?.[1];
-  if (cloud && !SIMULATE) console.log(`These readings are saved in a folder that ${cloud} may copy to the cloud: ${READINGS}. To keep them on this laptop, move the project out of it or pause its syncing.`);
+  if (CLOUD) console.log(`These readings are saved in a folder that ${CLOUD} may copy to the cloud: ${READINGS}. To keep them on this laptop, move the project out of it or pause its syncing.`);
   if (!process.env.NO_OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
     exec(cmd);

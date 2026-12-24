@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { WINDOWS } from '../src/features.js';
+import { cloudOf } from '../src/cloud.js';
 
 // The page can't import src/, so the reveal keeps its own copy of the windows it may ring in.
 test('the reveal rings a moment only where the score looked for one', () => {
@@ -9,4 +10,16 @@ test('the reveal rings a moment only where the score looked for one', () => {
   assert.ok(m, 'RING not found in ui/app.js');
   assert.deepEqual(JSON.parse(m[1]), WINDOWS.edaPost);
   assert.deepEqual(JSON.parse(m[2]), WINDOWS.hrPost);
+});
+
+// the consent box says where the numbers are saved, so it has to know when that folder is copied away
+test('a folder inside a cloud drive is named, any other is not', () => {
+  assert.equal(cloudOf('C:\\Users\\a\\OneDrive\\Desktop\\wristless\\tmp\\sessions'), 'OneDrive');
+  assert.equal(cloudOf('C:\\Users\\a\\OneDrive - Some Company\\wristless'), 'OneDrive');
+  assert.equal(cloudOf('/Users/a/Library/Mobile Documents/com~apple~CloudDocs/wristless'), 'iCloud Drive');
+  assert.equal(cloudOf('G:\\My Drive\\wristless'), 'Google Drive');
+  assert.equal(cloudOf('/Users/a/Library/CloudStorage/OneDrive-Personal/wristless'), 'OneDrive');
+  assert.equal(cloudOf('C:\\Users\\a\\Dropbox (Personal)\\wristless'), 'Dropbox');
+  assert.equal(cloudOf('/home/a/projects/onedrive-client/tmp'), null);
+  assert.equal(cloudOf('C:\\dev\\wristless\\tmp\\sessions'), null);
 });

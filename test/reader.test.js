@@ -129,7 +129,7 @@ test('a beat or two timed badly off the picture does not read as the heart slowi
 });
 
 test('the sentence under the reveal says no more than the numbers do', () => {
-  const said = { any: 0, most: 0 };
+  const said = { any: 0, most: 0, heart: 0 };
   for (let seed = 1; seed <= 60; seed++) {
     // no reaction, or a faint one: this is where a card can lead a pass without topping any signal
     const s = synth({ truth: CARDS[seed % 6].id, seed, effect: seed % 2 ? 0 : 0.1, noise: 1, irregular: true });
@@ -142,8 +142,10 @@ test('the sentence under the reveal says no more than the numbers do', () => {
     if (/than for any other card/.test(tell.sentence)) { said.any++; assert.equal(beaten, peers.length, `seed ${seed}: ${tell.sentence}`); }
     if (/than for most of the other/.test(tell.sentence)) { said.most++; assert.ok(beaten * 2 > peers.length, `seed ${seed}: ${tell.sentence}`); }
     assert.doesNotMatch(tell.sentence, /than for the other cards/, 'which would claim all of them');
+    // the heart is measured against both sides of the card, so a count of beats is never said as a fall from before it
+    if (/beats? a minute/.test(tell.sentence)) { said.heart++; assert.match(tell.sentence, /your heart ran .+ a minute slower .+ than just before and after them/); }
   }
-  assert.ok(said.any > 0 && said.most > 0, JSON.stringify(said));
+  assert.ok(said.any > 0 && said.most > 0 && said.heart > 0, JSON.stringify(said));
 });
 
 test('a signal Presage is not sure of counts in no pass where that is most of the time', () => {

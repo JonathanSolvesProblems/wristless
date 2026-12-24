@@ -11,6 +11,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UI = path.join(ROOT, 'ui');
 const LIB = path.resolve(ROOT, process.env.LIBRARY_DIR ?? 'library');
 const OUT = path.resolve(ROOT, process.env.SITE_DIR ?? 'site');
+// what a link to the page shows when someone shares it
+const PAGE_URL = 'https://jonathansolvesproblems.github.io/wristless/';
+const ABOUT = 'People thought of a card while Wristless read their breath and heartbeat through a webcam. Study their sheets and name their card before it does.';
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.cpSync(UI, OUT, { recursive: true });
@@ -25,7 +28,16 @@ const swap = (from, to) => {
 };
 swap('<html lang="en">', '<html lang="en" data-mode="library">');
 swap(/<meta name="description" content="[^"]*">/.exec(html)?.[0] ?? '<meta name="description"',
-  '<meta name="description" content="People thought of a card while Wristless read their breath and heartbeat through a webcam. Study their sheets and name their card before it does.">');
+  `<meta name="description" content="${ABOUT}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${PAGE_URL}">
+<meta property="og:title" content="Wristless: name their card before it does">
+<meta property="og:description" content="${ABOUT}">
+<meta property="og:image" content="${PAGE_URL}preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Wristless. Think of a card. I'll find it without touching you. Six playing cards, and an engraving of an 1878 pulse writer laced to a wrist.">
+<meta name="twitter:card" content="summary_large_image">`);
 fs.writeFileSync(indexFile, html);
 
 // the readings the page shows; the packed samples stay in the repository for re-scoring

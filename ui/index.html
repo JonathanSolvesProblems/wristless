@@ -37,7 +37,7 @@
       <div class="library library-only">
         <p id="tally" class="tally" aria-live="polite"></p>
         <ol id="shelf" class="shelf"></ol>
-        <p id="shelf-empty" class="hidden">My shelf is empty: nobody has shared a reading yet. When someone does, I'll write their sheet again right here, and you can try to name their card before I do.</p>
+        <p id="shelf-empty" class="hidden">My shelf is empty: nobody has shared a reading yet. When someone does, I'll write their sheet again right here, and you can try to name their card before I do. Until then, <code>npm run rehearse</code> plays the whole game on your own laptop with a made-up player: no camera, no key.</p>
         <p class="yourself">To be read yourself, you need a webcam and a free Presage key. The code and the steps are on <a href="https://github.com/JonathanSolvesProblems/wristless">GitHub</a><span id="score-them">, and so is every reading here, for anyone who wants to score them again</span>.</p>
       </div>
       <div class="patter live-only">
@@ -54,7 +54,7 @@
         <label class="consent"><input type="checkbox" id="consent"> <span><b id="agree">I'm 18 or older and I agree to be read.</b>
           <span>On this laptop, the camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk, which way my head and eyes point and how open my eyes are. <span id="no-video">No video is saved or sent.</span></span>
           <span>About once a minute, measurements such as my pulse rate and breathing rate go to Presage, who make the camera reader, and they keep them. An AI service writes a note on them that this game never uses.</span>
-          <span>The reading's numbers are saved on this laptop, where I can erase them after. Anyone watching may see them live on a second screen.</span></span></label>
+          <span><span id="saved">The reading's numbers are saved on this laptop, where I can erase them after.</span> Anyone watching may see them live on a second screen.</span></span></label>
         <button id="start" class="action">I've written my card down</button>
         <p id="intro-msg" class="msg" role="status"></p>
         <button id="erase-stopped" class="plain hidden">Erase what was recorded</button>

@@ -76,7 +76,8 @@ function clause(lead, row, others) {
         : `your breathing went quieter ${than}`;
     }
     case 'heartSlowing':
-      if (v >= 1) return `your heart slowed by ${Math.round(v) === 1 ? 'a beat' : `${Math.round(v)} beats`} a minute over the next twelve seconds`;
+      // it is a difference from both sides of the card, so it is said as one: before the card the heart may have been as slow
+      if (v >= 1) return `your heart ran ${Math.round(v) === 1 ? 'a beat' : `${Math.round(v)} beats`} a minute slower over the next twelve seconds than just before and after them`;
       return v > 0 ? `your heart rate dipped more ${than}` : `your heart rate stayed lower ${than}`;
     case 'skinRise':
       return `your skin response rose higher ${than}`;

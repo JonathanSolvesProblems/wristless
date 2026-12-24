@@ -319,7 +319,7 @@ function paintSheet({ animate, canvas = $('sheet'), state = sheetState }) {
 // thirteen after. Each line is named where it starts. The one that gave the card away is
 // drawn heavier and ringed where it moved most, with what it did written beside it.
 const TELL_LINE = { chestSuppression: 'breath', bellySuppression: 'breath', heartSlowing: 'heart', skinRise: 'skin', blinkHold: 'blinks' };
-const TELL_NOTE = { breath: 'your breathing goes quiet', heart: 'your heart slows', skin: 'your skin response rises', blinks: 'you stop blinking' };
+const TELL_NOTE = { breath: 'your breathing goes quiet', heart: 'your heart runs slower', skin: 'your skin response rises', blinks: 'you stop blinking' };
 // The library page shows other people's readings: the same words, said about them.
 const LIBRARY = document.documentElement.dataset.mode === 'library';
 // A signal Presage was not sure of does not count in that pass (src/features.js): say which, and where.
@@ -661,8 +661,10 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   if (clauses.length > 1) clauses[clauses.length - 1] = `and ${clauses[clauses.length - 1]}`;
   $('bysignal').textContent = clauses.length ? third(`Read alone, ${clauses.join(clauses.length > 2 ? '; ' : ', ')}.`) : '';
   const seriesOf = (i) => sheet?.passes?.find((p) => p.marks.some((m) => m.i === i))?.series;
+  // a card a dropout cut short came up once more at the end of its pass
+  const shownAgain = (v) => !!sheet?.passes?.find((p) => p.marks.some((m) => m.i === v.i))?.marks.some((m) => m.card === v.card && m.i > v.i && m.retry);
   $('voids').replaceChildren(...(voids ?? []).map((v) => {
-    const li = document.createElement('li'); li.textContent = `Pass ${seriesOf(v.i) ?? '?'}, ${byId(v.card).name}: not counted (${v.why.join(', ')}).`; return li;
+    const li = document.createElement('li'); li.textContent = `Pass ${seriesOf(v.i) ?? '?'}, ${byId(v.card).name}: not counted (${v.why.join(', ')})${shownAgain(v) ? ', so I showed it once more' : ''}.`; return li;
   }));
   for (const text of unsureLines(sheet)) { const li = document.createElement('li'); li.textContent = third(text); $('voids').append(li); }
   if (sheet?.noPulse) { const li = document.createElement('li'); li.textContent = third(`Your pulse kept stopping, so from ${sheet.noPulse} on the cards no longer waited for it. Some are read without it.`); $('voids').append(li); }
@@ -1247,6 +1249,8 @@ async function init() {
     $('agree').textContent = "I'm 18 or older and I agree to be read, and filmed.";
     $('no-video').textContent = 'This time the screen is also filmed for a video, camera picture included, and the film is saved on this laptop.';
   }
+  // "saved on this laptop" is not the whole truth in a folder that a cloud drive copies
+  if (config.cloud) $('saved').textContent = `The reading's numbers are saved on this laptop, in a folder that ${config.cloud} may copy to the cloud. I can erase them here after.`;
   if (config.simAsks) {
     $('sim-card').append(...config.cards.map((c) => Object.assign(document.createElement('option'), { value: c.id, textContent: `The ${c.name}` })));
     $('sim-field').classList.remove('hidden');
