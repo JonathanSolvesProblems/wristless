@@ -19,7 +19,7 @@ J. Randall Brown, a mentalist famous in the 1870s, would take someone from the a
 
 The method is the Concealed Information Test from psychophysiology: one item you know among items you don't, repeated in a fresh random order, scored by comparing reactions within each pass.
 
-You can also play the reader, with no camera and no key: [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/). A sheet writes itself in front of you, eight times faster than anyone sits for it, and you call the card before Wristless would have. The shelf there is for real readings their players choose to share (none yet). Beside it are three practice sheets with made-up signals, and they say so on every screen.
+You can also play the reader, with no camera and no key: [jonathansolvesproblems.github.io/wristless](https://jonathansolvesproblems.github.io/wristless/). A sheet writes itself in front of you, eight times faster than anyone sits for it, and you call the card before Wristless would have. The shelf there is for real readings their players choose to share. The first is mine, the Queen of Hearts; the miss is under ["Results"](#results). Beside it are three practice sheets with made-up signals, and they say so on every screen.
 
 Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to/challenges/presage-2026-12-09), December 2026. [My post about it](https://dev.to/jonathansolvesstuff/wristless-i-wrote-down-a-card-and-my-webcam-named-it-26d0), and [the story on my own site](https://jonathansolvesproblems.com/blog/wristless-webcam-card-trick-presage-smartspectra/), in English or French.
 
