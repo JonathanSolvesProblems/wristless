@@ -53,6 +53,24 @@ My own, on the same laptop and camera, SDK 3.5.0, the same ten metrics: 5 minute
 - It lost me once. The SDK asked me to hold still, the pulse waveform stopped for two seconds at 4:04, and the cards waited from 4:09 to 4:21. The card that was up, the Ten of Spades in the third pass, was set aside and came up again at the end. The SDK had also marked me as talking for about a third of that card, which alone would have set it aside.
 - Six of the AI notes the SDK writes on pulse and breathing came back during the reading. Wristless counted them and dropped them.
 
+## 26 December 2026, the second full reading
+
+Mine again, same laptop and camera, SDK 3.5.0: 5 minutes 28 seconds from the button to the answer, 30 fps. I wrote a card that isn't one of the six, so it can't be graded (README, "Results"), but what the SDK sent still counts here.
+
+| Channel | First sample (s after start) | Samples | The SDK was sure of |
+|---|---|---|---|
+| blink, talk | 5.1 | 8,187 | 100% |
+| pulse waveform | 6.6 | 9,582 | 100% |
+| skin-response proxy | 6.6 | 9,612 | 100% |
+| chest trace | 6.6 | 8,649 | 83% |
+| belly trace | never | 0 | |
+| pulse rate | 16.9 | 438 | 100% |
+| breathing rate | 23.7 | 114 | 92% |
+
+- The chest trace was sure 83% of the time, against 53% three days before, and no pass was left without my breathing. The cards never had to wait.
+- The belly trace never came at all this time, so belly breathing has added nothing to either reading.
+- I spoke over the warm-up card, and once over a card that counts, the Four of Clubs in the second pass. The screen told me it could see me talking. On the Four it was 23% of the ten seconds that count, under the 30% that sets a card aside, so the card stayed in.
+
 ## Carried over from round 1 (Unskipped, November 2026)
 
 - The SDK's own validation kept reporting a readable face while the player glanced down at a phone. Wristless therefore reads head turn and tilt from the face mesh (`headPose` in `src/face.js`).

@@ -65,7 +65,7 @@ Every quote and number Wristless's post, video and app use, with where it was re
 
 ## Measured by Wristless
 
-- `results/summary.json` (`npm run results`), totals only: every reading whose player told their card, scored by the answer Wristless saved live before it was told, graded readings (after tag `reading-freeze`) apart from the pilot, erased readings included; plus each signal alone and Lykken's points, rescored. One reading so far, 23 December 2026.
+- `results/summary.json` (`npm run results`), totals only: every reading whose player told their card, scored by the answer Wristless saved live before it was told, graded readings (after tag `reading-freeze`) apart from the pilot, erased readings included; plus each signal alone and Lykken's points, rescored. One graded so far, 23 December 2026. A second, on 26 December, is counted apart under `outside`: the card I wrote, the Jack of Hearts, isn't one of the six. Its scores: Queen of Hearts +0.374, King of Diamonds +0.351, Ten of Spades +0.324, Seven of Diamonds -0.166, Ace of Spades -0.379, Four of Clubs -0.504.
 - `results/library.json` (`npm run check`): the published readings scored again, and whether each matches what was said live. Written once a reading is shared; none is yet.
 - `results/sdk-notes.md`: the first live SDK run on this laptop, 10 December 2026 (pulse beats counted from the waveform follow the SDK's own rate, 60 to 78 bpm, 2.9 bpm apart at the median over the same 12 s windows and 6.0 at the most).
   - Also from that run: the SDK marked the breathing as sure for 1.5 s of the 55 (37.3 to 38.8 s), the belly trace stopped three times with no warning near, and after a warning about the chest the pulse needed about 13 s of clean picture to come back (the post says "about 15").

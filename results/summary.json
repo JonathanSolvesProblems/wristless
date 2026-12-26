@@ -1,5 +1,5 @@
 {
- "scoredOn": "2026-12-24",
+ "scoredOn": "2026-12-26",
  "simulated": false,
  "frozenAt": "2026-12-24T00:47:47.000Z",
  "namedPlayers": 0,
@@ -54,6 +54,7 @@
   }
  },
  "untold": 0,
+ "outside": 1,
  "stopped": 0,
  "controls": []
 }
