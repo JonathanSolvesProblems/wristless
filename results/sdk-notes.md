@@ -71,6 +71,24 @@ Mine again, same laptop and camera, SDK 3.5.0: 5 minutes 28 seconds from the but
 - The belly trace never came at all this time, so belly breathing has added nothing to either reading.
 - I spoke over the warm-up card, and once over a card that counts, the Four of Clubs in the second pass. The screen told me it could see me talking. On the Four it was 23% of the ten seconds that count, under the 30% that sets a card aside, so the card stayed in.
 
+## 26 December 2026, the third full reading
+
+Mine, about half an hour after the second: 5 minutes 45 seconds from the button to the answer.
+
+| Channel | First sample (s after start) | Samples | The SDK was sure of |
+|---|---|---|---|
+| blink, talk | 4.2 | 10,211 | 100% |
+| pulse waveform | 5.7 | 9,876 | 98% |
+| skin-response proxy | 5.7 | 9,966 | 100% |
+| chest trace | 5.7 | 10,067 | 58% |
+| belly trace | never | 0 | |
+| pulse rate | 16.1 | 409 | 98% |
+| breathing rate | 15.9 | 103 | 66% |
+
+- As in the first reading, the first pass counted without my breathing, because the SDK was sure of too little of it.
+- It lost a signal on the Queen of Hearts in the first pass, held the cards for 10 seconds and showed that card once more at the end of the pass.
+- Over three readings the chest trace was sure 53%, 83% and 58% of the time, and the belly trace gave 58 samples in all.
+
 ## Carried over from round 1 (Unskipped, November 2026)
 
 - The SDK's own validation kept reporting a readable face while the player glanced down at a phone. Wristless therefore reads head turn and tilt from the face mesh (`headPose` in `src/face.js`).

@@ -2,24 +2,24 @@
  "scoredOn": "2026-12-26",
  "simulated": false,
  "frozenAt": "2026-12-24T00:47:47.000Z",
- "namedPlayers": 0,
+ "namedPlayers": 1,
  "graded": {
-  "readings": 1,
+  "readings": 2,
   "hits": 1,
   "top2": 1,
   "chance": {
-   "hit": 0.16666666666666666,
-   "top2": 0.3333333333333333
+   "hit": 0.3333333333333333,
+   "top2": 0.6666666666666666
   },
-  "meanRankOfTruth": 1,
+  "meanRankOfTruth": 3,
   "erased": 0,
   "rescored": {
-   "readings": 1,
-   "sameAsLive": 1,
+   "readings": 2,
+   "sameAsLive": 2,
    "lykkenHits": 0,
-   "voidedPasses": 1,
+   "voidedPasses": 2,
    "bySignal": {
-    "chestSuppression": 1,
+    "chestSuppression": 2,
     "bellySuppression": 0,
     "heartSlowing": 0,
     "skinRise": 1,

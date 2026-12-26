@@ -4,7 +4,7 @@
 
 ![A piece of paper with "Q" and a heart in red pen, beside "Your card is the Queen of Hearts", my camera picture with the outline of a head and shoulders drawn on it, and "I was right"](preview/cover.jpg)
 
-*The card I wrote on 23 December 2026, and what Wristless said after five and a half minutes of watching me. **The app didn't know my card:** its answer was saved 6 minutes and 24 seconds before anyone gave it mine. It was the first full reading anyone sat for. A guess gets it right 1 time in 6 (["Results"](#results)).*
+*The card I wrote on 23 December 2026, and what Wristless said after five and a half minutes of watching me. **The app didn't know my card:** its answer was saved 6 minutes and 24 seconds before anyone gave it mine. It was the first full reading anyone sat for. It has missed since: 1 right out of 2 so far, where a guess gets 1 in 6 (["Results"](#results)).*
 
 ## Watch it
 
@@ -25,7 +25,7 @@ Entry for the [DEV Presage SmartSpectra SDK Challenge: Round Two](https://dev.to
 
 ## What it looks like
 
-Every picture here is the real app. The ones with my face, and the traces, cards and answer that go with them, are my reading of 23 December. The miss is a rehearsal and the library pictures are practice sheets: both are made-up signals, and the line at the top of the screen says so.
+Every picture here is the real app. The ones with my face, and the traces, cards and answer that go with them, are my reading of 23 December. The miss is mine too, from 26 December. The library pictures are practice sheets with made-up signals, and the line at the top of the screen says so.
 
 | | |
 |---|---|
@@ -37,8 +37,8 @@ Every picture here is the real app. The ones with my face, and the traces, cards
 | **For the table.** On a second screen, the people watching get the trace the player can't see. | **The answer.** Your card, and the second you gave it away. |
 | ![The whole reading as three strips, one for each pass](preview/07-sheet.webp) | ![How it decided: the six cards in order, the Queen of Hearts at +0.38 and the King of Diamonds at +0.17, what each signal alone would have named, and what was not counted](preview/12-why.webp) |
 | **The sheet.** The whole reading, one strip for each pass. | **Why.** Its order of the six cards, what each signal would have said alone, and what it left out. |
-| ![A miss: "I'm torn between two. I'll say the Ten of Spades", then "I missed" and what fooled it](preview/08-miss.webp) | ![A practice sheet writing itself, with six cards to call](preview/09-race.webp) |
-| **A miss** (a rehearsal). It says so, and shows what fooled it. | **The library.** A sheet writes itself again and you call the card. |
+| ![A miss: "I'm torn between two. I'll say the Ace of Spades", what fooled it, then "I missed. You wrote the Four of Clubs, my fifth guess of six"](preview/14-missed.webp) | ![A practice sheet writing itself, with six cards to call](preview/09-race.webp) |
+| **A miss**, a real one. It says so, and shows what fooled it. | **The library.** A sheet writes itself again and you call the card. |
 | ![The end of the race: "You called it after 2 cards. I'd have needed 10, so you were quicker than I was."](preview/10-race-answer.webp) | ![Three phone screens: the library's first page, a practice sheet writing itself, and the answer](preview/11-phone.webp) |
 | **The race.** Then you see which of you needed fewer cards. | **On a phone.** The library works there too, in light or dark. |
 
@@ -140,17 +140,25 @@ npm run e2e
 
 ## Results
 
-**One reading that can be graded, one card named.** I sat for it on 23 December 2026, after the scoring was frozen. I wrote the Queen of Hearts, and it named the Queen of Hearts and saved that before it was given my card. A guess does that 1 time in 6, so one reading can't say how often it's right.
+**Two readings that count: one right, one wrong.** A guess is right 1 time in 6, and two readings can't say how often this is. All of them so far are mine.
 
-The app didn't know my card, and had no way to. The code I sat for was pushed here 14 minutes before the reading started ([`23587d1`](https://github.com/JonathanSolvesProblems/wristless/commit/23587d1)), it refuses a card until its own answer is on disk (`recordTruth` in [`server.js`](server.js)), and mine went in 6 minutes and 24 seconds after the answer was saved. I told no other person my card. The one I had told was Claude Code, the AI I built this with, a minute before I sat down. It opened the app and typed the card in for me, so I don't call it a blind test. A reading where I don't tell the AI either would be better proof.
+**The one it got right.** I sat for it on 23 December 2026, after the scoring was frozen. I wrote the Queen of Hearts, and it named the Queen of Hearts and saved that before it was given my card.
+
+The app didn't know my card, and had no way to. The code I sat for was pushed here 14 minutes before the reading started ([`23587d1`](https://github.com/JonathanSolvesProblems/wristless/commit/23587d1)), it refuses a card until its own answer is on disk (`recordTruth` in [`server.js`](server.js)), and mine went in 6 minutes and 24 seconds after the answer was saved. I told no other person my card. The one I had told was Claude Code, the AI I built this with, a minute before I sat down. It opened the app and typed the card in for me, so I don't call it a blind test.
 
 It was close, too. The Queen scored +0.38 and the King of Diamonds +0.17. The skin response was highest on the Queen in the first two passes but fourth of six in the last, my chest breathing had the two about level (+0.575 and +0.566), and my heart rate pointed at the King. Without the skin response it would have said the King, and Lykken's 1959 way of counting points (2 for the biggest reaction in a pass, 1 for the second), which `npm run results` works out over all my signals, says the King as well. On the skin response alone, which is what he measured, his points say the Queen. The SDK was sure of my breathing about half the time ([`results/sdk-notes.md`](results/sdk-notes.md)). More readings are what would settle it, and they all go in [`results/summary.json`](results/summary.json), whichever way they fall.
 
 Before that reading there were a 55 second live test of the SDK on me, nine strangers' heartbeats from PhysioNet that I chose the heart measure on ([`results/heart-measure.txt`](results/heart-measure.txt)), and simulated readings, which test the code and say nothing about people.
 
-**A second reading can't be graded, and that was my mistake.** On 26 December I wrote the Jack of Hearts, which isn't one of the six, so no answer could have been right. I also had music on and coffee next to me. It said "I'm torn between two" and named the Queen of Hearts, at +0.37, with the King of Diamonds at +0.35 and the Ten of Spades at +0.32. In the first reading the Queen led by 0.21. That is what I'd hope to see when the card on the paper never comes up, but one of each proves nothing. It's counted on a line of its own (`outside`), neither a hit nor a miss.
+**The one it got wrong was the blind one.** On 26 December I wrote the Four of Clubs and told nobody, Claude Code included, until the answer was on the screen. It said "I'm torn between two" and named the Ace of Spades, at +0.37, with the Ten of Spades at +0.28. My card came fifth of six, at -0.03. Lykken's way of counting says the Ace too.
 
-![The answer to the second reading: "I'm torn between two. I'll say the Queen of Hearts"](preview/13-torn.webp)
+![The miss: "I'm torn between two. I'll say the Ace of Spades", what fooled it, then "I missed. You wrote the Four of Clubs, my fifth guess of six"](preview/14-missed.webp)
+
+Two things I noticed, and neither is proof. It says it's torn when the top two cards are less than 0.20 apart, a line set on simulated readings before anyone sat ([`tools/torn.js`](tools/torn.js)). It was sure once, only just (0.21), and that was the time it was right. And my chest breathing, read alone, would have named the right card in both. With five signals working, one of them doing that by luck isn't rare, so the scoring stays as it was.
+
+**One more can't be graded, and that was my mistake.** Earlier on 26 December I wrote the Jack of Hearts, which isn't one of the six, so no answer could have been right. I also had music on and coffee next to me. It said "I'm torn between two" and named the Queen of Hearts, at +0.37, with the King of Diamonds at +0.35 and the Ten of Spades at +0.32. That is what I'd hope to see when the card on the paper never comes up, but one of each proves nothing. It's counted on a line of its own (`outside`), neither a hit nor a miss.
+
+![The answer to the reading with the Jack: "I'm torn between two. I'll say the Queen of Hearts"](preview/13-torn.webp)
 
 What it changed in the app, and nothing in the scoring: before the camera goes on, the start button now asks whether your card is one of the six and shows them; after the answer you can say "My card isn't one of these"; and when three cards or more are almost level, it says so instead of "torn between two".
 
