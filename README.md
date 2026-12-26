@@ -4,7 +4,7 @@
 
 ![A piece of paper with "Q" and a heart in red pen, beside "Your card is the Queen of Hearts", my camera picture with the outline of a head and shoulders drawn on it, and "I was right"](preview/cover.jpg)
 
-*The card I wrote on 23 December 2026, and what Wristless said after five and a half minutes of watching me. **The app didn't know my card:** its answer was saved 6 minutes and 24 seconds before anyone gave it mine. It was the first full reading anyone sat for. It has missed since: 1 right out of 2 so far, where a guess gets 1 in 6 (["Results"](#results)).*
+*The card I wrote on 23 December 2026, and what Wristless said after five and a half minutes of watching me. **The app didn't know my card:** its answer was saved 6 minutes and 24 seconds before anyone gave it mine. It was the first full reading anyone sat for. It has missed since: 1 right out of 2 so far, where a guess gets 1 in 6. When it was sure, it was right, and when it missed, it had said it was torn (["Results"](#results)).*
 
 ## Watch it
 
@@ -32,7 +32,7 @@ Every picture here is the real app. The ones with my face, and the traces, cards
 | ![The first screen: the wordmark, "Think of a card", a fan of six cards and an 1878 engraving of a wrist laced into a pulse recorder](preview/01-start.webp) | ![The settle screen: Ludwig's 1847 recording drum with my pulse drawn on it, beside my camera picture and "Let me learn your normal first"](preview/02-settle.webp) |
 | **Start.** Six cards. You pick one, write it down and tell nobody. | **Settle.** Your live pulse draws itself on an 1847 recording drum while Wristless learns your normal. |
 | ![The Queen of Hearts alone on the screen, above it "Give nothing away. Stay still."](preview/03-card.webp) | ![The hold screen: my camera picture in an oval, and "I lost your heartbeat for a moment. Sit back so I can see your face and the top of your chest."](preview/04-hold.webp) |
-| **The cards.** One at a time, three passes, a new order each time. This is all the player sees. Sitting through it felt long to me, so since then the line above the card says which pass you're on. | **The hold.** When a signal stops, the cards wait and it says what it lost. It happened to me once, in the last pass. |
+| **The cards.** One at a time, three passes, a new order each time. This is all the player sees. The line above the card says which pass you're on. I added it after this reading. | **The hold.** When a signal stops, the cards wait and it says what it lost. It happened to me once, in the last pass. |
 | ![The table's chart: breathing, pulse and skin response scrolling, each card marked where it came up](preview/05-watch.webp) | ![The answer: "Your card is the Queen of Hearts", and the moment the skin response rose](preview/06-answer.webp) |
 | **For the table.** On a second screen, the people watching get the trace the player can't see. | **The answer.** Your card, and the second you gave it away. |
 | ![The whole reading as three strips, one for each pass](preview/07-sheet.webp) | ![How it decided: the six cards in order, the Queen of Hearts at +0.38 and the King of Diamonds at +0.17, what each signal alone would have named, and what was not counted](preview/12-why.webp) |
