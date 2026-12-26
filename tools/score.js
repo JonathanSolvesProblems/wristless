@@ -42,6 +42,7 @@ const localDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${S
 const rows = [], controlRows = [];
 let unreadable = 0; // a file cut off halfway: named, never counted
 let untold = 0; // I named a card, and the player never told me theirs
+let outside = 0; // I named a card, and the player had written one that isn't among the six
 let stopped = 0; // ended before I named anything: the player, a closed page, a lost signal, or too many cards set aside
 const names = new Set();
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
@@ -51,6 +52,7 @@ for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
   if (!!s.simulated !== SIMULATED) continue;
   if (!s.answer?.guess) { stopped++; continue; }
   // nothing to grade, but said out loud: walking away from a miss must not hide it
+  if (s.outside) { outside++; continue; } // no right answer was possible, so it is neither a hit nor a miss
   if (!s.truth) { untold++; continue; }
   const truth = s.truth.card;
   const control = controlOf(s);
@@ -126,6 +128,7 @@ const summary = {
   graded: tally(rows.filter((r) => r.graded)),
   pilot: tally(rows.filter((r) => !r.graded)),
   untold, // answered readings, erased ones included, whose card was never told: not graded, not hidden
+  outside, // answered readings whose player had written a card outside the six: never gradable, said out loud
   stopped, // ended before I named a card, erased ones included: nothing to grade
   controls,
   ...(unreadable && { unreadable }), // session files I could not read, left out of every line above
@@ -151,6 +154,7 @@ console.log(frozenAt ? `Scoring frozen ${summary.frozenAt} (tag reading-freeze).
 line('Graded', summary.graded);
 line('Pilot', summary.pilot);
 console.log(untold ? `${untold} more where I named a card and the player never told me theirs: not graded.` : 'Every player I named a card for told me theirs.');
+if (outside) console.log(`${outside} more where the player had written a card that isn't one of the six: neither a hit nor a miss.`);
 if (stopped) console.log(`${stopped} ended without my naming a card.`);
 for (const c of controls) console.log(`Control ${c.control}, ${c.readings} reading${c.readings === 1 ? '' : 's'}: ${c.ownCardVoids} passes of their own card set aside (${c.why.join(', ') || 'none'}), ${c.otherVoids} of other cards${c.erased ? `, and ${c.erased} erased` : ''}. Not in the count.`);
 console.log(`${summary.namedPlayers} named players. Wrote ${out} (totals) and ${rowsOut} (one line per reading, stays here).`);

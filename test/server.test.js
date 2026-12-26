@@ -88,6 +88,26 @@ test('the rehearsal runs where the SDK cannot load, and no address can stop it',
   assert.equal((await ask(4791, '/')).status, 200, s.out());
 });
 
+test('a card that is not one of the six is kept as its own kind of reading, once, and never as a hit or a miss', async () => {
+  const folder = path.join(ROOT, dir, 'outside'), file = path.join(folder, 'sim-outside.json');
+  fs.mkdirSync(folder, { recursive: true });
+  const saved = { id: 'sim-outside', simulated: { seed: 1, drops: [] }, cards: [], startedAt: 1, samples: [], presentations: [], sheet: { passes: [] } };
+  fs.writeFileSync(file, JSON.stringify(saved));
+  serve(4799, { env: { READINGS_DIR: path.relative(ROOT, folder) } });
+  await up(4799);
+  const tell = (card) => ask(4799, '/api/truth', { id: 'sim-outside', card });
+  assert.match((await tell('other')).body, /no answer yet/, 'not before my own answer is saved');
+  fs.writeFileSync(file, JSON.stringify({ ...saved, answer: { guess: 'QH', ranking: [{ card: 'QH', score: 0.4 }], savedAt: 2, voids: [], bySignal: {} } }));
+  assert.match((await tell('JH')).body, /Unknown card/);
+  assert.deepEqual(JSON.parse((await tell('other')).body), { outside: true });
+  const after = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.ok(after.outside.at > 0);
+  assert.equal(after.truth, undefined);
+  for (const card of ['QH', 'other']) assert.match((await tell(card)).body, /already recorded/, 'it cannot become a hit afterwards');
+  const view = await json(4799, '/api/readings/sim-outside');
+  assert.equal(view.outside, true); assert.equal(view.truth, null);
+});
+
 test('no reading starts without the ticked box, whoever asks', async () => {
   serve(4788);
   await up(4788);

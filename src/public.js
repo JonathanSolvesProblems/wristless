@@ -23,6 +23,7 @@ export function publicView(s, { library = false } = {}) {
     voids: s.answer.voids,
     sheet,
     truth: s.truth?.card ?? null,
+    ...(s.outside ? { outside: true } : {}),
     shared: !!s.share,
     ...(library ? {} : { copied: !!s.libraryId }), // shared at least once, so a copy may be online
   };

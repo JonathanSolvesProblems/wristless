@@ -22,6 +22,7 @@ export function eraseReading(s, at = Date.now()) {
     ...(s.aborted ? { aborted: true } : {}),
     answer: s.answer?.guess !== undefined ? { guess: s.answer.guess, order: (s.answer.ranking ?? []).map((r) => r.card), savedAt: s.answer.savedAt } : null,
     truth: s.truth ? { card: s.truth.card, at: s.truth.at } : null,
+    ...(s.outside ? { outside: { at: s.outside.at } } : {}), // their card wasn't one of the six
     ...(control ? { control } : {}),
     ...(s.libraryId ? { libraryId: s.libraryId } : {}),
     share: null,

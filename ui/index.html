@@ -48,7 +48,7 @@
       <div class="patter live-only">
         <h2 id="how-title">Before the cards pass</h2>
         <p>Write one of these six cards on a scrap of paper and keep it out of sight. Sit back, so the camera sees your face and the top of your chest.</p>
-        <p>The cards pass three times, about five minutes in all. When yours comes up, give nothing away. Stay still and quiet, and let me do the work.</p>
+        <p>The cards pass three times, about five minutes in all. When yours comes up, give nothing away. Stay still and quiet, music off and drink down, and let me do the work.</p>
         <p>Friends watching? Sit them behind the laptop and open <a id="watch-link" href="/watch" target="_blank" rel="noopener">the chart for the table</a> on a second screen. They see your breath and pulse as each card comes up. You see only the cards.</p>
       </div>
       <div class="form live-only">
@@ -60,7 +60,11 @@
           <span>On this laptop, the camera measures my pulse, breathing, a skin-response estimate, blinks, expressions, when I talk, which way my head and eyes point and how open my eyes are. <span id="no-video">No video is saved or sent.</span></span>
           <span>About once a minute, measurements such as my pulse rate and breathing rate go to Presage, who make the camera reader, and they keep them. An AI service writes a note on them that this game never uses.</span>
           <span><span id="saved">The reading's numbers are saved on this laptop, where I can erase them after.</span> Anyone watching may see them live on a second screen.</span></span></label>
-        <button id="start" class="action">I've written my card down</button>
+        <div class="mine-check">
+          <p id="mine-ask">Look at your paper. Is your card one of these six? I can't name any other.</p>
+          <div id="mine-cards" class="row small" role="img"></div>
+        </div>
+        <button id="start" class="action">Yes, mine is one of the six</button>
         <p id="intro-msg" class="msg" role="status"></p>
         <button id="erase-stopped" class="plain hidden">Erase what was recorded</button>
         <div id="kept" class="kept hidden">
@@ -163,6 +167,7 @@
     <div id="truth-ask">
       <p>Now show me your paper. Which card did you write?</p>
       <div id="truth-cards" class="row small"></div>
+      <button id="truth-other" class="plain">My card isn't one of these</button>
       <div id="truth-confirm" class="hidden">
         <p id="truth-picked" aria-live="polite"></p>
         <button id="truth-yes" class="action">Yes, that's my card</button>

@@ -447,7 +447,7 @@ function pendingReveal() {
   if (!lastAnswered) return null;
   try {
     const s = JSON.parse(fs.readFileSync(sessionFile(lastAnswered), 'utf8'));
-    return s.answer?.guess && !s.truth && !s.erased && clock() - (s.answer?.savedAt ?? 0) < 30 * 60000 ? s.id : null;
+    return s.answer?.guess && !s.truth && !s.outside && !s.erased && clock() - (s.answer?.savedAt ?? 0) < 30 * 60000 ? s.id : null;
   } catch { return null; }
 }
 
@@ -459,12 +459,22 @@ function openSaved(id) {
   return { f, s: JSON.parse(fs.readFileSync(f, 'utf8')) };
 }
 
+// A card that isn't one of the six (card: 'other') can't be a hit or a miss, whatever I named: it is
+// kept as its own kind of reading, counted in the results under its own name (tools/score.js).
+const OUTSIDE = 'other';
 function recordTruth(id, card) {
   const { f, s } = openSaved(id);
   if (s.erased) throw new Error('This reading was erased.');
   if (!s.answer) throw new Error('This reading has no answer yet.');
-  if (s.truth) throw new Error('The card for this reading was already recorded.');
-  if (!CARDS.some((c) => c.id === card)) throw new Error('Unknown card.');
+  if (s.truth || s.outside) throw new Error('The card for this reading was already recorded.');
+  if (card !== OUTSIDE && !CARDS.some((c) => c.id === card)) throw new Error('Unknown card.');
+  if (card === OUTSIDE) {
+    s.outside = { at: clock() };
+    writeWhole(f, s);
+    stopBroll(id, 10000);
+    if (s.answer.guess) send({ type: 'told', id, guess: s.answer.guess, outside: true });
+    return { outside: true };
+  }
   s.truth = { card, at: clock() };
   writeWhole(f, s);
   stopBroll(id, 10000); // the verdict lands, then the filming stops
@@ -515,7 +525,7 @@ function keptReadings() {
     let row = null;
     try {
       const s = JSON.parse(fs.readFileSync(path.join(READINGS, f), 'utf8'));
-      if (s.id && !s.erased) row = { id: s.id, at: s.startedAt, state: !s.answer ? 'stopped' : s.truth ? 'told' : s.answer.guess ? 'untold' : 'unread', shared: !!s.share, copied: !!s.libraryId, simulated: !!s.simulated };
+      if (s.id && !s.erased) row = { id: s.id, at: s.startedAt, state: !s.answer ? 'stopped' : s.truth ? 'told' : s.outside ? 'outside' : s.answer.guess ? 'untold' : 'unread', shared: !!s.share, copied: !!s.libraryId, simulated: !!s.simulated };
     } catch { /* not a reading, or one being written */ }
     keptRows.set(f, { mtimeMs, row });
   }

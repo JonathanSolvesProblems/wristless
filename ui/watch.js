@@ -53,9 +53,10 @@ function passLine(series) { return series ? `Card ${count}, in pass ${series} of
 
 // The race, settled as far as I know it: how many cards I needed, then whose card it was
 function sayEnding() {
-  const { needed, guess, card } = ending;
+  const { needed, guess, card, outside } = ending;
   const race = needed === 1 ? 'I never changed my mind after the first card' : needed ? `From card ${needed} on I never changed my mind` : '';
-  if (!card) say(race ? `${race}. Did any of you call it sooner?` : SAY.answer);
+  if (outside) say(`I said the ${byId(guess).name}. Their card wasn't one of my six, so nobody could have called it.`);
+  else if (!card) say(race ? `${race}. Did any of you call it sooner?` : SAY.answer);
   else if (card !== guess) say(`I said the ${byId(guess).name}. It was the ${byId(card).name}. Did any of you call that?`);
   else say(`It was the ${byId(card).name}. ${race ? `${race}. Did any of you call it sooner?` : ''}`.trim());
 }
@@ -141,7 +142,7 @@ function onEvent(ev) {
     case 'answer': state = 'done'; frozenAt = clock(); closeHolds(); ending = { id: ev.id }; say(ev.guess ? SAY.answer : SAY.unread); $('watch-card').replaceChildren(); break;
     case 'needed': if (state === 'done' && ev.cards && ev.id === ending.id) { ending.needed = ev.cards; sayEnding(); } break;
     // the player told their card
-    case 'told': if (state === 'done' && ev.id === ending.id) { ending.guess = ev.guess; ending.card = ev.card; sayEnding(); } break;
+    case 'told': if (state === 'done' && ev.id === ending.id) { ending.guess = ev.guess; ending.card = ev.card; ending.outside = !!ev.outside; sayEnding(); } break;
     case 'aborted': state = 'done'; frozenAt = clock(); closeHolds(); say(SAY.stopped); $('watch-card').replaceChildren(); break;
     // the player erased a reading: whatever this screen still shows of them goes too
     case 'erased': if (state === 'done' || state === 'idle') { reset(); state = 'idle'; say(SAY.erased); } break;

@@ -522,7 +522,7 @@ function showErase(state, kept) {
   $('erase-done').classList.toggle('hidden', state !== 'done');
   if (state === 'ask') {
     $('erase-ask').textContent = !readingGuess ? 'Erase your signals, your sheet and your name from this laptop? I keep only a note of when you sat.' : $('truth-ask').classList.contains('hidden')
-      ? 'Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and the card you wrote. The results I publish are totals only, never your reading by itself.'
+      ? `Erase your signals, your sheet and your name from this laptop? I keep a short record so my misses still count: when you sat, my order of the six cards, and ${readingOutside ? "that your card wasn't one of them" : 'the card you wrote'}. The results I publish are totals only, never your reading by itself.`
       : 'Erase your signals, your sheet and your name from this laptop? I keep a short record: when you sat, and my order of the six cards.';
     if (!readingSim) $('erase-ask').textContent += ' Erasing can\'t reach what Presage was sent, such as your pulse and breathing rates.';
     if (readingCopied) $('erase-ask').textContent += COPY_DOWN;
@@ -568,7 +568,7 @@ async function showKept({ open = $('kept-open').getAttribute('aria-expanded') ==
   $('kept-list').classList.toggle('hidden', !open);
   $('kept-list').replaceChildren(...kept.map(keptRow));
 }
-const FATE = { told: 'Finished', untold: "Finished, but you never told me your card", unread: "Finished, but I couldn't read you", stopped: 'Stopped early' };
+const FATE = { told: 'Finished', untold: "Finished, but you never told me your card", outside: "Finished, but your card wasn't one of my six", unread: "Finished, but I couldn't read you", stopped: 'Stopped early' };
 function keptRow(r) {
   const make = (tag, cls, text, onclick) => Object.assign(document.createElement(tag), { className: cls, textContent: text, ...(onclick ? { onclick } : {}) });
   const li = document.createElement('li');
@@ -596,10 +596,11 @@ function keptRow(r) {
 // Set on simulated readings on 23 December 2026, before any live one (tools/torn.js): with no
 // reaction or a faint one, a card named by less was right about 1 time in 3, by more about 4 in 5.
 const TORN = 0.2;
-function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simulated, player, shared, copied, went, visitor, practice: made }) {
+function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, outside, simulated, player, shared, copied, went, visitor, practice: made }) {
   readingId = id;
   if (LIBRARY) markPractice(!!made);
   readingSim = !!(simulated ?? config.simulated);
+  readingOutside = !!outside;
   readingPlayer = made ? 'The made-up player' : (player ?? (LIBRARY ? '' : $('player').value) ?? '').trim();
   readingCopied = !!copied; readingGuess = guess ?? null;
   $('share-name').checked = false;
@@ -610,22 +611,24 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
   sheetState = sheet?.passes?.length ? { sheet, guess, truth: truth ?? null } : null;
   sureKey(sheet);
   const c = guess ? byId(guess) : null;
-  const second = guess && ranking?.length > 1 && ranking[0].score - ranking[1].score < TORN ? byId(ranking[1].card) : null;
-  $('answer-lead').textContent = second ? (LIBRARY ? 'I was torn between two. I named the' : "I'm torn between two. I'll say the") : LIBRARY ? 'I named the' : 'Your card is the';
+  // every card within reach of the one I named: one more and I'm torn between two, two more, between three
+  const near = guess ? (ranking ?? []).slice(1).filter((r) => ranking[0].score - r.score < TORN).map((r) => byId(r.card)) : [];
+  const between = WORDS[near.length + 1] ?? near.length + 1;
+  $('answer-lead').textContent = near.length ? (LIBRARY ? `I was torn between ${between}. I named the` : `I'm torn between ${between}. I'll say the`) : LIBRARY ? 'I named the' : 'Your card is the';
   $('answer-card').replaceChildren(...(c ? [cardEl(c, 'big deal')] : []));
   // "of Hearts" stays together, so a narrow line breaks after the rank
   $('answer-lead').classList.toggle('hidden', !c);
   $('answer-name').textContent = c ? c.name.replace(/ (\S+)$/, ' $1') : LIBRARY ? "I couldn't read them this time" : "I couldn't read you this time";
   const tell = sheet?.tell;
   shownTell = tell ?? null;
-  shownSecond = second;
+  shownNear = near;
   shownUnseen = c ? config.cards.filter((x) => !(ranking ?? []).some((r) => r.card === x.id)) : [];
   $('tell').textContent = c ? tellLine(tell, !!truth && truth !== guess && !shownUnseen.some((x) => x.id === truth)) : 'Too many cards had to be set aside, so I had nothing to compare. The reasons are at the end of this page.';
   $('moment').setAttribute('aria-label', tell ? third(`The seventeen seconds around that moment, enlarged from the sheet: your breathing, heart rate and skin response before and after the ${c.name} came up.`) : '');
   document.querySelector('#answer .evidence').classList.toggle('hidden', !sheetState);
   $('verdict').replaceChildren();
   // with no card named there is nothing to check, so I don't ask for theirs
-  $('truth-ask').classList.toggle('hidden', !!truth || !c);
+  $('truth-ask').classList.toggle('hidden', !!truth || !!outside || !c);
   // only the signals that really counted: one Presage was never sure of names no card (bySignal)
   const looked = LOOKED.filter(([ks]) => ks.some((k) => bySignal?.[k])).map(([, words]) => words);
   $('how-named').textContent = third(`Each card passed three times. Within each pass I compared your reaction to every card with your reaction to the others: ${andList(looked)}. The card that stood out most across the passes is the one I named.`);
@@ -636,7 +639,9 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
     for (const b of $('truth-cards').children) b.setAttribute('aria-pressed', String(b.dataset.id === cardId));
     $('truth-cards').classList.toggle('picking', !!cardId);
     $('truth-confirm').classList.toggle('hidden', !cardId);
-    $('truth-picked').textContent = cardId ? `The ${byId(cardId).name}. Is that what your paper says? Once you tell me, it stays in the record.` : '';
+    $('truth-other').classList.toggle('hidden', !!cardId);
+    $('truth-yes').textContent = cardId === 'other' ? "Yes, it's another card" : "Yes, that's my card";
+    $('truth-picked').textContent = cardId === 'other' ? "Your paper has a card that isn't one of the six? Once you tell me, it stays in the record." : cardId ? `The ${byId(cardId).name}. Is that what your paper says? Once you tell me, it stays in the record.` : '';
     $('truth-yes').onclick = cardId ? () => tellTruth(cardId) : null;
     if (cardId) $('truth-yes').focus({ preventScroll: true });
   };
@@ -645,6 +650,7 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
     el.onclick = () => pick(x.id);
     return el;
   }));
+  $('truth-other').onclick = () => pick('other');
   $('truth-no').onclick = () => { pick(null); $('truth-cards').firstElementChild?.focus(); };
   pick(null);
   // the order as a line of type: the card's name and how far it stood out
@@ -678,15 +684,16 @@ function renderAnswer({ id, guess, ranking, bySignal, voids, sheet, truth, simul
     $('read-next').textContent = made ? 'Try the next practice sheet' : 'Read the next sheet';
     $('read-next').onclick = next ? () => openGuess(next.id, { swap: true }) : null;
   }
+  if (outside) outsideVerdict();
   if (truth) verdict({ hit: truth === guess, rankOfTruth: (ranking ?? []).findIndex((r) => r.card === truth) + 1 }, truth, visitor);
 }
 
 // the moment I read; on a miss, that moment is what fooled me
 // shownUnseen: cards that were set aside in every pass, so I never compared them with the others
-let shownTell = null, shownSecond = null, shownUnseen = [];
+let shownTell = null, shownNear = [], shownUnseen = [];
 function tellLine(tell, missed) {
   const left = config.cards.length - shownUnseen.length;
-  const close = [shownSecond && `The ${shownSecond.name} came almost level.`,
+  const close = [shownNear.length && `The ${andList(shownNear.map((x) => x.name))} came almost level.`,
     shownUnseen.length && `I never got a clean look at the ${andList(shownUnseen.map((x) => x.name))}, so I chose from the other ${WORDS[left] ?? left}.`].filter(Boolean).join(' ');
   if (!tell) return close;
   const said = `${tell.sentence.charAt(0).toLowerCase()}${tell.sentence.slice(1)}`;
@@ -712,10 +719,21 @@ function verdict(r, card, visitor = null) {
   v.append(s);
 }
 
+// they wrote a card I never show: nothing on the sheet could have been theirs
+let readingOutside = false;
+function outsideVerdict() {
+  readingOutside = true;
+  const s = document.createElement('span'); s.className = 'sub';
+  s.textContent = "I only look for my six, so I named the one that stood out most. I'm keeping this one in the record as neither a hit nor a miss. Write down one of the six and try me again.";
+  $('verdict').replaceChildren("I couldn't have been right", s);
+  $('tell').textContent = '';
+}
+
 async function tellTruth(card) {
   try {
     const r = await post('/api/truth', { id: readingId, card });
     $('truth-ask').classList.add('hidden');
+    if (r.outside) { outsideVerdict(); return; }
     verdict(r, card);
     if (!r.hit) $('tell').textContent = tellLine(shownTell, !!r.rankOfTruth);
     showShare('ask');
@@ -887,6 +905,8 @@ function onEvent(ev) {
 
 function fan() {
   const n = config.cards.length;
+  $('mine-cards').replaceChildren(...config.cards.map((c) => cardEl(c, 'small')));
+  $('mine-cards').setAttribute('aria-label', andList(config.cards.map((c) => `the ${c.name}`)));
   $('intro-cards').replaceChildren(...config.cards.map((c, k) => {
     const el = cardEl(c);
     // one pivot below the hand, as held cards turn: each card covers the lower index of the last

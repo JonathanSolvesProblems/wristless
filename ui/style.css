@@ -202,6 +202,11 @@ figcaption b { color: var(--text); font-weight: 800; }
 .patter p { margin: 0; max-width: 44ch; }
 .form { grid-area: form; display: grid; gap: 18px; align-content: start; margin-top: 66px; max-width: 460px; }
 .form > .plain { justify-self: start; }
+/* the last look before the camera goes on: is the card on the paper one I can name? */
+.mine-check { display: grid; gap: 10px; container-type: inline-size; }
+.mine-check p { margin: 0; }
+#mine-cards { flex-wrap: nowrap; gap: 8px; }
+#mine-cards .card { --w: min(64px, calc((100cqi - 40px) / 6)); }
 .field { display: grid; gap: 6px; color: var(--muted); font-size: var(--step--1); margin: 0; }
 .camera-one { font-size: var(--step-0); color: var(--text); }
 /* fields are lines in a register: you write on the rule, as a sitter signed the record */
@@ -364,6 +369,7 @@ button { font: inherit; cursor: pointer; }
 #truth-cards.picking .card[aria-pressed="false"] { filter: brightness(0.72) saturate(0.7); }
 /* the confirm is no taller than the cards, so nothing below moves when it appears */
 #truth-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; }
+#truth-other { justify-self: start; }
 #truth-picked { flex: 1 0 100%; margin: 0 0 8px; font-size: var(--step-0); max-width: 44ch; }
 .row.small button.card { border: 0; padding: 0; font: inherit; cursor: pointer; }
 /* the library question comes after the verdict, said quietly: nothing about it is pressed on the player */
