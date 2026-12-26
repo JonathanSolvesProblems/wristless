@@ -1,0 +1,60 @@
+{
+ "cards": [
+  {
+   "id": "AS",
+   "rank": "A",
+   "suit": "spades",
+   "name": "Ace of Spades"
+  },
+  {
+   "id": "7D",
+   "rank": "7",
+   "suit": "diamonds",
+   "name": "Seven of Diamonds"
+  },
+  {
+   "id": "QH",
+   "rank": "Q",
+   "suit": "hearts",
+   "name": "Queen of Hearts"
+  },
+  {
+   "id": "4C",
+   "rank": "4",
+   "suit": "clubs",
+   "name": "Four of Clubs"
+  },
+  {
+   "id": "10S",
+   "rank": "10",
+   "suit": "spades",
+   "name": "Ten of Spades"
+  },
+  {
+   "id": "KD",
+   "rank": "K",
+   "suit": "diamonds",
+   "name": "King of Diamonds"
+  }
+ ],
+ "buffer": {
+  "id": "JK",
+  "rank": "",
+  "suit": "joker",
+  "name": "Joker"
+ },
+ "timing": {
+  "settleMs": 35000,
+  "cardMs": 4000,
+  "stepMs": 14000,
+  "series": 3
+ },
+ "readings": [
+  {
+   "id": "246e7dc2e9",
+   "n": 1,
+   "player": null,
+   "date": "2026-12-23"
+  }
+ ]
+}
